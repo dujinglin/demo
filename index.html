@@ -1,0 +1,1943 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>几何空间智能工作站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.544.0/dist/umd/lucide.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700&family=Nunito:wght@400;500;600;700&display=swap');
+        
+        :root {
+            --primary-color: #00d4ff;
+            --secondary-color: #ff6b6b;
+            --accent-color: #ffd93d;
+            --background-color: #0a192f;
+            --card-background: #172a46;
+            --text-color: #ffffff;
+            --text-light: #a8b2d1;
+            --border-color: #2d3748;
+            --glow-primary: 0 0 20px rgba(0, 212, 255, 0.5);
+            --glow-secondary: 0 0 20px rgba(255, 107, 107, 0.5);
+        }
+        
+        body {
+            background: linear-gradient(135deg, var(--background-color) 0%, #112240 100%);
+            color: var(--text-color);
+            font-family: 'Nunito', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .tech-font {
+            font-family: 'Orbitron', monospace;
+        }
+        
+        .glass-morphism {
+            background: rgba(23, 42, 70, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: var(--glow-primary);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, var(--primary-color), #0099cc);
+            color: white;
+            border: none;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: var(--glow-primary);
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0, 212, 255, 0.4);
+        }
+        
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        .btn-primary:hover::before {
+            left: 100%;
+        }
+        
+        .btn-secondary {
+            background: linear-gradient(45deg, var(--secondary-color), #ff4757);
+            color: white;
+            border: none;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: var(--glow-secondary);
+        }
+        
+        .btn-secondary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(255, 107, 107, 0.4);
+        }
+        
+        .card {
+            background: var(--card-background);
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary-color), var(--secondary-color), var(--accent-color));
+        }
+        
+        .card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            border-color: var(--primary-color);
+        }
+        
+        .module-card {
+            background: linear-gradient(135deg, rgba(23, 42, 70, 0.8), rgba(17, 34, 64, 0.9));
+            border: 2px solid transparent;
+            background-clip: padding-box;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.4s ease;
+        }
+        
+        .module-card::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color), var(--accent-color), var(--primary-color));
+            border-radius: 1rem;
+            z-index: -1;
+            animation: borderRotate 4s linear infinite;
+        }
+        
+        .module-card:hover {
+            transform: translateY(-10px) scale(1.02);
+        }
+        
+        @keyframes borderRotate {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 300% 0%; }
+        }
+        
+        .progress-bar {
+            height: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 9999px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .progress-value {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary-color), var(--accent-color));
+            transition: width 0.5s ease-in-out;
+            position: relative;
+        }
+        
+        .progress-value::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 20px;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4));
+            animation: shimmer 2s infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        
+        .animate-fade-in {
+            animation: fadeIn 0.8s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .animate-bounce-in {
+            animation: bounceIn 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        @keyframes bounceIn {
+            0% { opacity: 0; transform: scale(0.3) rotate(10deg); }
+            50% { opacity: 1; transform: scale(1.1) rotate(-5deg); }
+            70% { transform: scale(0.9) rotate(2deg); }
+            100% { opacity: 1; transform: scale(1) rotate(0deg); }
+        }
+        
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(5deg); }
+        }
+        
+        .animate-pulse-glow {
+            animation: pulseGlow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes pulseGlow {
+            from { box-shadow: 0 0 20px rgba(0, 212, 255, 0.5); }
+            to { box-shadow: 0 0 30px rgba(0, 212, 255, 0.8), 0 0 40px rgba(0, 212, 255, 0.4); }
+        }
+        
+        .confetti {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background-color: var(--accent-color);
+            border-radius: 2px;
+            animation: confetti-fall 4s ease-in-out forwards;
+        }
+        
+        @keyframes confetti-fall {
+            0% { 
+                transform: translateY(-10vh) rotate(0deg) scale(1); 
+                opacity: 1; 
+            }
+            100% { 
+                transform: translateY(100vh) rotate(1080deg) scale(0.5); 
+                opacity: 0; 
+            }
+        }
+        
+        .bg-grid {
+            background-image: 
+                linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        
+        .star {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            animation: twinkle 3s ease-in-out infinite;
+        }
+        
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 1; }
+        }
+        
+        .floating-icon {
+            position: absolute;
+            font-size: 2rem;
+            opacity: 0.6;
+            animation: floatIcon 6s ease-in-out infinite;
+        }
+        
+        @keyframes floatIcon {
+            0%, 100% { transform: translateY(0px) translateX(0px); }
+            25% { transform: translateY(-20px) translateX(10px); }
+            50% { transform: translateY(-10px) translateX(-10px); }
+            75% { transform: translateY(-30px) translateX(5px); }
+        }
+        
+        .knowledge-point {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(255, 107, 107, 0.1));
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 0.5rem;
+            padding: 0.5rem 1rem;
+            margin: 0.25rem;
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        
+        .knowledge-point:hover {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.2), rgba(255, 107, 107, 0.2));
+            transform: translateY(-2px);
+        }
+        
+        .analysis-card {
+            background: linear-gradient(135deg, rgba(23, 42, 70, 0.9), rgba(17, 34, 64, 1));
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .analysis-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--primary-color), var(--accent-color));
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="app" class="container mx-auto p-4 sm:p-8 relative">
+        <!-- 星空背景 -->
+        <div id="stars-container" class="fixed inset-0 z-0 pointer-events-none"></div>
+        
+        <!-- 浮动图标装饰 -->
+        <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+            <i data-lucide="cube" class="floating-icon text-cyan-400" style="top: 10%; left: 5%; animation-delay: 0s;"></i>
+            <i data-lucide="cylinder" class="floating-icon text-purple-400" style="top: 20%; right: 10%; animation-delay: 1s;"></i>
+            <i data-lucide="sphere" class="floating-icon text-amber-400" style="bottom: 30%; left: 15%; animation-delay: 2s;"></i>
+            <i data-lucide="triangle" class="floating-icon text-pink-400" style="bottom: 20%; right: 15%; animation-delay: 3s;"></i>
+            <i data-lucide="square" class="floating-icon text-green-400" style="top: 40%; left: 20%; animation-delay: 4s;"></i>
+        </div>
+
+        <!-- AI学伴刘老师 -->
+        <div id="ai-teacher" class="fixed bottom-8 right-8 z-50 animate-float" style="animation-delay: 0.5s;">
+            <div class="glass-morphism rounded-full p-3 cursor-pointer hover:scale-110 transition-all duration-300" id="ai-teacher-btn">
+                <div class="w-16 h-16 bg-gradient-to-br from-pink-400 to-purple-500 rounded-full flex items-center justify-center">
+                    <i data-lucide="user-female" class="w-8 h-8 text-white"></i>
+                </div>
+            </div>
+            <div id="ai-chat-bubble" class="hidden absolute bottom-full mb-4 right-0 w-64 glass-morphism rounded-2xl p-4 border border-cyan-500/30">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-pink-400 to-purple-500 rounded-full flex items-center justify-center flex-shrink-0">
+                        <i data-lucide="user-female" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div class="flex-1">
+                        <div class="text-sm font-semibold text-cyan-300 mb-1">刘老师</div>
+                        <div id="ai-message" class="text-white text-sm">
+                            你好！我是刘老师，你的AI学习伙伴。有什么我可以帮助你的吗？
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-3 border-t border-cyan-900/50">
+                    <input type="text" id="ai-input" class="w-full px-3 py-2 bg-transparent border border-cyan-500/30 rounded-lg text-white placeholder-cyan-300/50 focus:outline-none focus:ring-2 focus:ring-cyan-400 text-sm" placeholder="输入你的问题...">
+                </div>
+            </div>
+        </div>
+        
+        <!-- 欢迎页面 -->
+        <div id="welcome-screen" class="flex flex-col items-center justify-center min-h-[80vh] animate-fade-in relative z-10">
+            <div class="text-center mb-16">
+                <div class="inline-block animate-float mb-6">
+                    <i data-lucide="cube" class="w-24 h-24 text-cyan-400 mx-auto"></i>
+                </div>
+                <h1 class="text-6xl sm:text-8xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600 animate-pulse-glow">几何空间智能工作站</h1>
+                <p class="text-2xl text-cyan-100 max-w-2xl mx-auto mb-8">欢迎来到未来数学世界！准备好探索几何奥秘了吗？</p>
+                <div class="flex flex-wrap justify-center gap-4 mb-8">
+                    <div class="bg-cyan-900/30 px-6 py-3 rounded-full border border-cyan-500/30">
+                        <span class="text-cyan-300 font-medium">智能检测</span>
+                    </div>
+                    <div class="bg-purple-900/30 px-6 py-3 rounded-full border border-purple-500/30">
+                        <span class="text-purple-300 font-medium">错题分析</span>
+                    </div>
+                    <div class="bg-amber-900/30 px-6 py-3 rounded-full border border-amber-500/30">
+                        <span class="text-amber-300 font-medium">个性化练习</span>
+                    </div>
+                    <div class="bg-pink-900/30 px-6 py-3 rounded-full border border-pink-500/30">
+                        <span class="text-pink-300 font-medium">AI助学</span>
+                    </div>
+                </div>
+                
+
+            </div>
+            <div class="glass-morphism p-10 w-full max-w-md animate-bounce-in rounded-2xl">
+                <div class="mb-8">
+                    <label for="student-name" class="block text-sm font-medium text-cyan-300 mb-3">请输入你的姓名：</label>
+                    <input type="text" id="student-name" class="w-full px-5 py-4 bg-transparent border border-cyan-500/30 rounded-lg text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400 text-lg" placeholder="例如：小科学家">
+                </div>
+                <button id="start-btn" class="w-full py-4 px-6 btn-primary rounded-lg font-semibold text-xl flex items-center justify-center gap-3">
+                    <i data-lucide="rocket" class="w-6 h-6"></i>
+                    开启探索之旅
+                </button>
+            </div>
+        </div>
+
+        <!-- 模块选择页面 -->
+        <div id="module-select-screen" class="hidden animate-fade-in relative z-10">
+            <div class="text-center mb-16">
+                <h2 class="text-5xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">选择挑战模块</h2>
+                <p class="text-2xl text-cyan-100 mb-8">你好，<span id="module-select-name" class="font-semibold text-white">--</span>！请选择你想要挑战的知识点模块：</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-12">
+                <!-- 模块1：立体图形表面积 -->
+                <div class="module-card p-8 rounded-2xl animate-float" data-module="1" style="animation-delay: 0s;">
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-cyan-900/50 mb-6">
+                            <i data-lucide="box" class="w-12 h-12 text-cyan-400"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold tech-font text-white mb-3">立体图形表面积</h3>
+                        <p class="text-cyan-300 text-sm mb-6">正方体、长方体、圆柱体的表面积计算</p>
+                    </div>
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-cyan-900/30 mb-3">
+                            <i data-lucide="calculator" class="w-8 h-8 text-cyan-400"></i>
+                        </div>
+                        <p class="text-cyan-200 text-sm">包含5道精选题目</p>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-4 btn-primary rounded-lg font-semibold text-lg" data-module="1">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+
+                <!-- 模块2：立体图形体积 -->
+                <div class="module-card p-8 rounded-2xl animate-float" data-module="2" style="animation-delay: 0.1s;">
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-blue-900/50 mb-6">
+                            <i data-lucide="cylinder" class="w-12 h-12 text-blue-400"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold tech-font text-white mb-3">立体图形体积</h3>
+                        <p class="text-blue-300 text-sm mb-6">正方体、长方体、圆柱体的体积计算</p>
+                    </div>
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-blue-900/30 mb-3">
+                            <i data-lucide="calculator" class="w-8 h-8 text-blue-400"></i>
+                        </div>
+                        <p class="text-blue-200 text-sm">包含5道精选题目</p>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-4 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-lg font-semibold text-lg text-white hover:from-blue-600 hover:to-cyan-600 transition-all duration-300 transform hover:-translate-y-1" data-module="2">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+
+                <!-- 模块3 -->
+                <div class="module-card p-8 rounded-2xl animate-float" data-module="3" style="animation-delay: 0.2s;">
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-purple-900/50 mb-6">
+                            <i data-lucide="layers" class="w-12 h-12 text-purple-400"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold tech-font text-white mb-3">体积比例关系</h3>
+                        <p class="text-purple-300 text-sm mb-6">体积与底面积、高的比例关系</p>
+                    </div>
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-purple-900/30 mb-3">
+                            <i data-lucide="calculator" class="w-8 h-8 text-purple-400"></i>
+                        </div>
+                        <p class="text-purple-200 text-sm">包含5道精选题目</p>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-4 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg font-semibold text-lg text-white hover:from-purple-600 hover:to-pink-600 transition-all duration-300 transform hover:-translate-y-1" data-module="3">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+
+                <!-- 模块4 -->
+                <div class="module-card p-8 rounded-2xl animate-float" data-module="4" style="animation-delay: 0.4s;">
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-amber-900/50 mb-6">
+                            <i data-lucide="shapes" class="w-12 h-12 text-amber-400"></i>
+                        </div>
+                        <h3 class="text-2xl font-bold tech-font text-white mb-3">平面图形面积比较</h3>
+                        <p class="text-amber-300 text-sm mb-6">周长相同的正方形、长方形、圆形面积比较</p>
+                    </div>
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-amber-900/30 mb-3">
+                            <i data-lucide="calculator" class="w-8 h-8 text-amber-400"></i>
+                        </div>
+                        <p class="text-amber-200 text-sm">包含5道精选题目</p>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-4 bg-gradient-to-r from-amber-500 to-orange-500 rounded-lg font-semibold text-lg text-white hover:from-amber-600 hover:to-orange-600 transition-all duration-300 transform hover:-translate-y-1" data-module="4">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+            </div>
+
+            <!-- 综合分析板块 -->
+            <div class="analysis-card mb-12 animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-2xl font-bold tech-font text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+                        <i data-lucide="brain" class="w-8 h-8 inline-block mr-3 text-cyan-400"></i>
+                        智能学习分析
+                    </h3>
+                    <span class="bg-cyan-900/50 text-cyan-300 px-4 py-2 rounded-full text-sm border border-cyan-500/30">
+                        AI 驱动
+                    </span>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div>
+                        <h4 class="text-lg font-semibold text-white mb-4">知识点掌握情况</h4>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">立体图形表面积</span>
+                                    <span class="text-white font-medium" id="surface-area-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="surface-area-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">立体图形体积</span>
+                                    <span class="text-white font-medium" id="volume-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="volume-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">比例关系</span>
+                                    <span class="text-white font-medium" id="ratio-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="ratio-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">平面图形面积</span>
+                                    <span class="text-white font-medium" id="plane-area-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="plane-area-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-lg font-semibold text-white mb-4">薄弱知识点推荐</h4>
+                        <div id="weak-points" class="space-y-3">
+                            <p class="text-cyan-300 italic">完成测试后，系统将为你推荐需要加强的知识点</p>
+                        </div>
+                        
+                        <h4 class="text-lg font-semibold text-white mt-6 mb-4">学习建议</h4>
+                        <div id="learning-suggestions" class="space-y-2">
+                            <p class="text-cyan-300 italic">完成测试后，系统将为你提供个性化学习建议</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-8 pt-6 border-t border-cyan-900/50">
+                    <h4 class="text-lg font-semibold text-white mb-4">知识点专项练习</h4>
+                    <div id="knowledge-points-practice" class="flex flex-wrap gap-2">
+                        <span class="knowledge-point text-cyan-300 cursor-pointer hover:text-white" data-knowledge="长方体表面积">长方体表面积</span>
+                        <span class="knowledge-point text-purple-300 cursor-pointer hover:text-white" data-knowledge="圆柱体体积">圆柱体体积</span>
+                        <span class="knowledge-point text-amber-300 cursor-pointer hover:text-white" data-knowledge="正方体计算">正方体计算</span>
+                        <span class="knowledge-point text-pink-300 cursor-pointer hover:text-white" data-knowledge="体积比例">体积比例</span>
+                        <span class="knowledge-point text-green-300 cursor-pointer hover:text-white" data-knowledge="平面图形比较">平面图形比较</span>
+                        <span class="knowledge-point text-blue-300 cursor-pointer hover:text-white" data-knowledge="正比例反比例">正比例反比例</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-12 text-center">
+                <button id="back-to-welcome-btn" class="py-3 px-8 border border-cyan-500 text-cyan-400 rounded-lg font-semibold hover:bg-cyan-900/30 transition-all duration-300 flex items-center mx-auto">
+                    <i data-lucide="arrow-left" class="w-5 h-5 mr-2"></i>
+                    返回欢迎页面
+                </button>
+            </div>
+        </div>
+
+        <!-- 检测页面 -->
+        <div id="test-screen" class="hidden animate-fade-in relative z-10">
+            <div class="flex justify-between items-center mb-8">
+                <div>
+                    <h2 class="text-3xl font-bold tech-font text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">当前进度</h2>
+                    <p id="current-question-text" class="text-lg text-cyan-100">模块 <span id="current-module">1</span> / 3 - 题目 <span id="current-question">1</span> / 5</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-sm text-cyan-300">姓名：<span id="display-name" class="text-white">--</span></p>
+                    <p class="text-sm text-cyan-300">得分：<span id="current-score" class="text-white">0</span></p>
+                </div>
+            </div>
+            
+            <div class="progress-bar mb-8">
+                <div id="progress-value" class="progress-value" style="width: 0%"></div>
+            </div>
+
+            <div id="question-card" class="card p-8 mb-8 bg-opacity-80 backdrop-blur-sm">
+                <div class="flex items-center mb-6">
+                    <div class="w-12 h-12 rounded-full bg-cyan-900/50 flex items-center justify-center mr-4">
+                        <i data-lucide="help-circle" class="w-6 h-6 text-cyan-400"></i>
+                    </div>
+                    <h3 id="question-title" class="text-2xl font-bold text-white">题目标题</h3>
+                </div>
+                <div id="question-content" class="text-lg mb-8 text-cyan-100 pl-16">题目内容</div>
+                <div id="answer-options" class="space-y-4 pl-16">
+                    <!-- 答案选项将在这里动态生成 -->
+                </div>
+            </div>
+
+            <div class="flex justify-between">
+                <button id="prev-btn" class="py-3 px-8 btn-secondary rounded-lg font-semibold hidden">
+                    <i data-lucide="chevron-left" class="w-5 h-5 mr-2"></i>
+                    上一题
+                </button>
+                <button id="submit-btn" class="py-3 px-8 btn-primary rounded-lg font-semibold">
+                    提交答案
+                    <i data-lucide="send" class="w-5 h-5 ml-2"></i>
+                </button>
+                <button id="next-btn" class="py-3 px-8 btn-secondary rounded-lg font-semibold hidden">
+                    下一题
+                    <i data-lucide="chevron-right" class="w-5 h-5 ml-2"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 结果页面 -->
+        <div id="result-screen" class="hidden animate-fade-in relative z-10">
+            <div class="text-center mb-16">
+                <div class="inline-block animate-float mb-6">
+                    <i data-lucide="trophy" class="w-24 h-24 text-yellow-400 mx-auto"></i>
+                </div>
+                <h2 class="text-5xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-orange-500 to-pink-500">挑战完成！</h2>
+                <p class="text-2xl text-cyan-100 mb-8">恭喜你，<span id="result-name" class="text-white font-semibold">--</span>！你成功完成了挑战！</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+                <div class="card p-8 text-center glass-morphism animate-float" style="animation-delay: 0s;">
+                    <div class="text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 mb-4" id="total-score">0</div>
+                    <p class="text-xl text-cyan-300">总分</p>
+                </div>
+                <div class="card p-8 text-center glass-morphism animate-float" style="animation-delay: 0.2s;">
+                    <div class="text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-emerald-500 mb-4" id="accuracy-rate">0%</div>
+                    <p class="text-xl text-cyan-300">正确率</p>
+                </div>
+                <div class="card p-8 text-center glass-morphism animate-float" style="animation-delay: 0.4s;">
+                    <div class="text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500 mb-4" id="time-spent">0</div>
+                    <p class="text-xl text-cyan-300">用时（秒）</p>
+                </div>
+            </div>
+
+            <div class="analysis-card mb-12">
+                <h3 class="text-2xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+                    <i data-lucide="bar-chart-3" class="w-8 h-8 inline-block mr-3 text-cyan-400"></i>
+                    详细分析报告
+                </h3>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                    <div>
+                        <h4 class="text-xl font-semibold text-white mb-4">知识点掌握详情</h4>
+                        <div class="space-y-6">
+                            <div id="knowledge-detail-1" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-cyan-200">立体图形表面积</span>
+                                    <span class="text-lg text-white font-bold" id="surface-area-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="surface-area-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div id="knowledge-detail-2" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-purple-200">立体图形体积</span>
+                                    <span class="text-lg text-white font-bold" id="volume-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="volume-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div id="knowledge-detail-3" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-amber-200">体积比例关系</span>
+                                    <span class="text-lg text-white font-bold" id="ratio-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="ratio-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div id="knowledge-detail-4" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-pink-200">平面图形面积</span>
+                                    <span class="text-lg text-white font-bold" id="plane-area-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="plane-area-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-xl font-semibold text-white mb-4">错题分析</h4>
+                        <div id="error-analysis" class="space-y-6">
+                            <!-- 错题分析将在这里动态生成 -->
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-cyan-900/20 border border-cyan-500/30 rounded-xl p-6">
+                    <h4 class="text-xl font-semibold text-white mb-4">
+                        <i data-lucide="lightbulb" class="w-6 h-6 inline-block mr-2 text-yellow-400"></i>
+                        学习建议
+                    </h4>
+                    <div id="ai-suggestions" class="text-cyan-100 space-y-3">
+                        <p>根据你的测试结果，系统为你提供以下学习建议：</p>
+                        <ul class="list-disc pl-6 space-y-2">
+                            <li id="suggestion-1">建议重点复习长方体表面积的计算公式和应用</li>
+                            <li id="suggestion-2">加强圆柱体体积计算的练习，特别是涉及半径和直径的转换</li>
+                            <li id="suggestion-3">多做一些体积比例关系的应用题，加深对正比例和反比例的理解</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-6">
+                <button id="review-btn" class="py-4 px-8 btn-secondary rounded-lg font-semibold text-xl flex items-center gap-3">
+                    <i data-lucide="book-open" class="w-6 h-6"></i>
+                    查看错题本
+                </button>
+                <button id="back-to-modules-btn" class="py-4 px-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg font-semibold text-xl text-white hover:from-purple-600 hover:to-pink-600 transition-all duration-300 transform hover:-translate-y-1 flex items-center gap-3">
+                    <i data-lucide="grid" class="w-6 h-6"></i>
+                    返回模块选择
+                </button>
+                <button id="restart-btn" class="py-4 px-8 btn-primary rounded-lg font-semibold text-xl flex items-center gap-3">
+                    <i data-lucide="refresh-cw" class="w-6 h-6"></i>
+                    重新挑战
+                </button>
+            </div>
+        </div>
+        
+        <!-- 错题本页面 -->
+        <div id="error-book-screen" class="hidden animate-fade-in relative z-10">
+            <div class="flex justify-between items-center mb-12">
+                <h2 class="text-4xl font-bold tech-font text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+                    <i data-lucide="book-open" class="w-10 h-10 inline-block mr-4 text-cyan-400"></i>
+                    错题本
+                </h2>
+                <button id="back-to-result-btn" class="py-3 px-8 btn-secondary rounded-lg font-semibold flex items-center gap-3">
+                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    返回结果
+                </button>
+            </div>
+
+            <div id="error-list" class="space-y-6">
+                <!-- 错题列表将在这里动态生成 -->
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const questions = [
+            // 模块一：正方体、长方体和圆柱体的表面积与体积
+            {
+                id: "1-1",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 1,
+                title: "长方体表面积计算",
+                content: "一个长方体长5cm、宽4cm、高3cm，它的表面积是（ ）cm²。",
+                type: "multiple-choice",
+                options: ["A. 60", "B. 94", "C. 120", "D. 64"],
+                answer: "B",
+                explanation: "长方体表面积公式：S = 2(ab + ac + bc)。代入数值：2×(5×4 + 5×3 + 4×3) = 2×(20 + 15 + 12) = 2×47 = 94 cm²。",
+                knowledgePoint: "长方体表面积公式（S=2(ab+ac+bc)）",
+                category: "立体图形表面积"
+            },
+            {
+                id: "1-2",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 2,
+                title: "圆柱体表面积计算",
+                content: "计算一个圆柱体的表面积（单位：cm）：底面直径6cm，高8cm。（π取3.14）",
+                type: "calculation",
+                answer: ["207.24"],
+                explanation: "圆柱体表面积 = 侧面积 + 2×底面积。侧面积 = πdh = 3.14×6×8 = 150.72 cm²。底面积 = πr² = 3.14×(6÷2)² = 28.26 cm²。总表面积 = 150.72 + 2×28.26 = 207.24 cm²。",
+                knowledgePoint: "圆柱体表面积公式（S=2πr²+2πrh）",
+                category: "立体图形表面积"
+            },
+            {
+                id: "1-3",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 3,
+                title: "正方体表面积计算",
+                content: "一个正方体的表面积是54cm²，它的棱长是多少cm？",
+                type: "multiple-choice",
+                options: ["A. 3", "B. 6", "C. 9", "D. 12"],
+                answer: "A",
+                explanation: "正方体表面积公式：S = 6a²。已知S=54，所以a²=54÷6=9，a=3 cm。",
+                knowledgePoint: "正方体表面积公式（S=6a²）",
+                category: "正方体计算"
+            },
+            {
+                id: "1-4",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 4,
+                title: "长方体应用题",
+                content: "一个无盖的长方体玻璃鱼缸，长8dm、宽4dm、高5dm，制作这个鱼缸至少需要多少平方分米的玻璃？",
+                type: "calculation",
+                answer: ["152"],
+                explanation: "无盖长方体表面积 = 长×宽 + 2×长×高 + 2×宽×高 = 8×4 + 2×8×5 + 2×4×5 = 32 + 80 + 40 = 152 dm²。",
+                knowledgePoint: "无盖长方体表面积计算（少算一个底面）",
+                category: "立体图形表面积"
+            },
+            {
+                id: "1-5",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 5,
+                title: "长方体表面积变化",
+                content: "一个长方体的长、宽、高都扩大到原来的2倍，它的表面积扩大到原来的（ ）倍。",
+                type: "multiple-choice",
+                options: ["A. 2", "B. 4", "C. 6", "D. 8"],
+                answer: "B",
+                explanation: "表面积与长度的平方成正比，所以扩大到原来的2²=4倍。",
+                knowledgePoint: "立体图形表面积的比例关系",
+                category: "立体图形表面积"
+            },
+            // 模块2：立体图形体积
+            {
+                id: "2-1",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 1,
+                title: "圆柱体体积计算",
+                content: "一个圆柱体底面半径2dm，高5dm，它的体积是（ ）dm³。（π取3.14）",
+                type: "multiple-choice",
+                options: ["A. 62.8", "B. 31.4", "C. 125.6", "D. 78.5"],
+                answer: "A",
+                explanation: "圆柱体体积公式：V = πr²h。代入数值：3.14×2²×5 = 3.14×4×5 = 62.8 dm³。",
+                knowledgePoint: "圆柱体体积公式（V=πr²h）",
+                category: "立体图形体积"
+            },
+            {
+                id: "4-2",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 2,
+                title: "正方体体积计算",
+                content: "一个正方体棱长总和是48cm，它的体积是多少cm³？",
+                type: "calculation",
+                answer: ["64"],
+                explanation: "正方体有12条棱，棱长 = 48÷12 = 4 cm。体积 = 棱长³ = 4³ = 64 cm³。",
+                knowledgePoint: "正方体体积公式（V=a³）",
+                category: "正方体计算"
+            },
+            {
+                id: "4-3",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 3,
+                title: "长方体体积计算",
+                content: "一个长方体长6cm、宽4cm、高3cm，它的体积是多少cm³？",
+                type: "calculation",
+                answer: ["72"],
+                explanation: "长方体体积公式：V = abh。代入数值：6×4×3 = 72 cm³。",
+                knowledgePoint: "长方体体积公式（V=abh）",
+                category: "立体图形体积"
+            },
+            {
+                id: "4-4",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 4,
+                title: "鱼缸容积计算",
+                content: "一个长方体玻璃鱼缸，长8dm、宽4dm、高5dm，这个鱼缸最多能装多少升水？（玻璃厚度忽略不计）",
+                type: "calculation",
+                answer: ["160"],
+                explanation: "体积 = 长×宽×高 = 8×4×5 = 160 dm³ = 160 升。",
+                knowledgePoint: "体积与容积换算",
+                category: "立体图形体积"
+            },
+            {
+                id: "4-5",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 5,
+                title: "体积单位换算",
+                content: "3.05m³ = ______dm³ = ______L",
+                type: "fill-blank",
+                answer: ["3050", "3050"],
+                explanation: "1m³ = 1000dm³ = 1000L，所以3.05m³ = 3050dm³ = 3050L。",
+                knowledgePoint: "体积单位换算",
+                category: "立体图形体积"
+            },
+            // 模块三：立体图形体积与底面积、高的比例关系
+            {
+                id: "3-1",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 1,
+                title: "体积与底面积的正比关系",
+                content: "两个圆柱体，高保持不变，第一个圆柱体的底面积是第二个的2倍，那么第一个圆柱体的体积是第二个的（ ）倍。",
+                type: "multiple-choice",
+                options: ["A. 2", "B. 4", "C. 1/2", "D. 无法确定"],
+                answer: "A",
+                explanation: "圆柱体体积公式：V = Sh。当h不变时，V与S成正比。第一个的S是第二个的2倍，所以V也是2倍。",
+                knowledgePoint: "高不变时，圆柱体体积与底面积成正比",
+                category: "体积比例"
+            },
+            {
+                id: "4-2",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 2,
+                title: "体积与底面积的反比关系",
+                content: "一个圆柱体，体积保持不变，底面积扩大到原来的3倍，它的高会（ ）。",
+                type: "multiple-choice",
+                options: ["A. 扩大到原来的3倍", "B. 缩小到原来的1/3", "C. 不变", "D. 扩大到原来的9倍"],
+                answer: "B",
+                explanation: "圆柱体体积公式：V = Sh。当V不变时，S与h成反比。S扩大3倍，h就缩小到原来的1/3。",
+                knowledgePoint: "体积不变时，圆柱体底面积与高成反比",
+                category: "体积比例"
+            },
+            {
+                id: "4-3",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 3,
+                title: "长方体体积的变化",
+                content: "一个长方体，底面积是12cm²，高是5cm，体积是______cm³；如果底面积不变，高扩大到原来的2倍，体积变成______cm³；如果高不变，底面积缩小到原来的1/3，体积变成______cm³。",
+                type: "fill-blank",
+                answer: ["60", "120", "20"],
+                explanation: "原体积 = 12×5 = 60 cm³。底面积不变，高扩大2倍，体积 = 12×(5×2) = 120 cm³。高不变，底面积缩小到1/3，体积 = (12÷3)×5 = 20 cm³。",
+                knowledgePoint: "长方体体积公式、体积与底面积/高的正比关系",
+                category: "体积比例"
+            },
+            {
+                id: "4-4",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 4,
+                title: "正比例、反比例的判断",
+                content: "两种相关联的量，只要比值一定，就成正比例；只要乘积一定，就成反比例。（ ）",
+                type: "true-false",
+                options: ["√", "×"],
+                answer: "√",
+                explanation: "这是正比例和反比例的定义。两种相关联的量，一种量变化，另一种量也随着变化，如果这两种量中相对应的两个数的比值一定，这两种量就叫做成正比例的量；如果这两种量中相对应的两个数的乘积一定，这两种量就叫做成反比例的量。",
+                knowledgePoint: "正比例、反比例的定义，结合立体图形体积关系理解",
+                category: "正比例反比例"
+            },
+            {
+                id: "4-5",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 5,
+                title: "圆柱体应用题",
+                content: "一个圆柱体水桶，底面积是20dm²，高是6dm，能装水多少升？如果把这个水桶的底面积扩大到原来的1.5倍，高不变，现在能装水多少升？现在的容积是原来的几倍？",
+                type: "application",
+                answer: ["120", "180", "1.5"],
+                explanation: "原来的容积 = 体积 = 20×6 = 120 dm³ = 120 升。现在的底面积 = 20×1.5 = 30 dm²，现在的容积 = 30×6 = 180 升。倍数 = 180÷120 = 1.5 倍（或直接根据底面积扩大1.5倍，高不变，体积也扩大1.5倍）。",
+                knowledgePoint: "圆柱体体积（容积）计算、高不变时体积与底面积的正比关系应用",
+                category: "体积比例"
+            },
+            // 模块三：周长相同的正方形、长方形、圆形的面积比较
+            {
+                id: "3-1",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 1,
+                title: "周长相同的图形面积比较",
+                content: "一个长方形、一个正方形和一个圆形，它们的周长都是31.4cm，面积最大的是（ ）。",
+                type: "multiple-choice",
+                options: ["A. 长方形", "B. 正方形", "C. 圆形", "D. 一样大"],
+                answer: "C",
+                explanation: "周长相同的平面图形中，圆的面积最大，其次是正方形，最后是长方形。",
+                knowledgePoint: "周长相同的平面图形，面积大小关系",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-2",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 2,
+                title: "正方形和圆形的面积差",
+                content: "用一根长25.12cm的铁丝，分别围成一个正方形和一个圆形，它们的面积相差（ ）cm²。（π取3.14）",
+                type: "multiple-choice",
+                options: ["A. 10.8", "B. 12.56", "C. 14.2", "D. 16.8"],
+                answer: "A",
+                explanation: "正方形边长 = 25.12÷4 = 6.28 cm，面积 = 6.28×6.28 = 39.4384 cm²。圆形半径 = 25.12÷3.14÷2 = 4 cm，面积 = 3.14×4² = 50.24 cm²。面积差 = 50.24 - 39.4384 = 10.8016 ≈ 10.8 cm²。",
+                knowledgePoint: "正方形、圆形的周长与面积计算，周长相同下的面积比较",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-3",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 3,
+                title: "长方形和正方形的面积比较",
+                content: "一个长方形和一个正方形的周长都是20cm，长方形的长是6cm，宽是______cm，面积是______cm²；正方形的面积是______cm²，______的面积更大。",
+                type: "fill-blank",
+                answer: ["4", "24", "25", "正方形"],
+                explanation: "长方形的宽 = (20÷2) - 6 = 4 cm，面积 = 6×4 = 24 cm²。正方形的边长 = 20÷4 = 5 cm，面积 = 5×5 = 25 cm²。25 > 24，所以正方形面积更大。",
+                knowledgePoint: "长方形、正方形的周长与面积计算，周长相同下的面积比较",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-4",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 4,
+                title: "圆形和正方形的面积计算",
+                content: "一个圆形花坛，周长是62.8m，这个花坛的面积是多少平方米？如果用同样长的篱笆围成一个正方形花坛，正方形花坛的面积是多少平方米？（π取3.14）",
+                type: "calculation",
+                answer: ["314", "246.49"],
+                explanation: "圆形半径 = 62.8÷3.14÷2 = 10 m，面积 = 3.14×10² = 314 m²。正方形边长 = 62.8÷4 = 15.7 m，面积 = 15.7×15.7 = 246.49 m²。",
+                knowledgePoint: "圆形、正方形的周长与面积计算，周长相同下的面积比较",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-5",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 5,
+                title: "实际应用",
+                content: "王大爷用一根长47.1m的篱笆围一块菜地，围成什么形状的菜地面积最大？最大面积是多少平方米？（π取3.14）",
+                type: "application",
+                answer: ["圆形", "176.625"],
+                explanation: "周长相同的情况下，圆形的面积最大。圆形半径 = 47.1÷3.14÷2 = 7.5 m，面积 = 3.14×7.5² = 176.625 m²。",
+                knowledgePoint: "周长相同的平面图形面积大小关系的实际应用",
+                category: "平面图形比较"
+            }
+        ];
+
+        let currentQuestionIndex = 0;
+        let userAnswers = [];
+        let userScore = 0;
+        let startTime;
+        let endTime;
+        let studentName = "";
+        let selectedModule = null;
+        let moduleQuestions = [];
+        let knowledgeStats = {
+            "立体图形表面积": { total: 0, correct: 0 },
+            "立体图形体积": { total: 0, correct: 0 },
+            "正方体计算": { total: 0, correct: 0 },
+            "体积比例": { total: 0, correct: 0 },
+            "平面图形比较": { total: 0, correct: 0 },
+            "正比例反比例": { total: 0, correct: 0 }
+        };
+
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const testScreen = document.getElementById('test-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const errorBookScreen = document.getElementById('error-book-screen');
+        const moduleSelectScreen = document.getElementById('module-select-screen');
+
+        const startBtn = document.getElementById('start-btn');
+        const submitBtn = document.getElementById('submit-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const reviewBtn = document.getElementById('review-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const backToResultBtn = document.getElementById('back-to-result-btn');
+        const backToWelcomeBtn = document.getElementById('back-to-welcome-btn');
+        const backToModulesBtn = document.getElementById('back-to-modules-btn');
+
+        // 初始化星空背景
+        function createStars() {
+            const starsContainer = document.getElementById('stars-container');
+            const starCount = 150;
+
+            for (let i = 0; i < starCount; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.width = star.style.height = Math.random() * 3 + 1 + 'px';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+
+        // 开始按钮事件
+        startBtn.addEventListener('click', () => {
+            studentName = document.getElementById('student-name').value.trim();
+            if (studentName === '') {
+                alert('请输入你的姓名！');
+                return;
+            }
+            document.getElementById('module-select-name').textContent = studentName;
+            document.getElementById('display-name').textContent = studentName;
+            document.getElementById('result-name').textContent = studentName;
+            
+            // 初始化知识点统计
+            resetKnowledgeStats();
+            
+            welcomeScreen.classList.add('hidden');
+            moduleSelectScreen.classList.remove('hidden');
+            
+            // 更新学习分析面板
+            updateLearningAnalysis();
+        });
+
+        // 重置知识点统计
+        function resetKnowledgeStats() {
+            Object.keys(knowledgeStats).forEach(key => {
+                knowledgeStats[key] = { total: 0, correct: 0 };
+            });
+        }
+
+        // 更新学习分析面板
+        function updateLearningAnalysis() {
+            const categories = ["立体图形表面积", "立体图形体积", "体积比例", "平面图形面积"];
+            const elements = ["surface-area", "volume", "ratio", "plane-area"];
+            
+            categories.forEach((category, index) => {
+                const element = elements[index];
+                const stats = knowledgeStats[category];
+                const mastery = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
+                
+                document.getElementById(`${element}-mastery`).textContent = `${mastery}%`;
+                document.getElementById(`${element}-progress`).style.width = `${mastery}%`;
+            });
+            
+            // 更新薄弱知识点
+            updateWeakPoints();
+        }
+
+        // 更新薄弱知识点
+        function updateWeakPoints() {
+            const weakPointsContainer = document.getElementById('weak-points');
+            const weakPoints = [];
+            
+            Object.keys(knowledgeStats).forEach(category => {
+                const stats = knowledgeStats[category];
+                if (stats.total > 0) {
+                    const mastery = (stats.correct / stats.total) * 100;
+                    if (mastery < 60) {
+                        weakPoints.push({
+                            category: category,
+                            mastery: mastery
+                        });
+                    }
+                }
+            });
+            
+            if (weakPoints.length === 0) {
+                weakPointsContainer.innerHTML = '<p class="text-green-400">太棒了！目前没有明显的薄弱知识点</p>';
+            } else {
+                weakPoints.sort((a, b) => a.mastery - b.mastery);
+                weakPointsContainer.innerHTML = `
+                    <div class="space-y-3">
+                        ${weakPoints.map(point => `
+                            <div class="flex items-center justify-between">
+                                <span class="text-cyan-200">${point.category}</span>
+                                <span class="text-yellow-400 font-medium">${Math.round(point.mastery)}%</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+        }
+
+        // 模块选择按钮事件
+        document.querySelectorAll('.start-module-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                selectedModule = parseInt(e.target.dataset.module);
+                moduleQuestions = questions.filter(q => q.module === selectedModule);
+                userAnswers = new Array(moduleQuestions.length).fill(null);
+                userScore = 0;
+                currentQuestionIndex = 0;
+                
+                document.getElementById('current-module').textContent = selectedModule;
+                document.getElementById('current-score').textContent = '0';
+                
+                moduleSelectScreen.classList.add('hidden');
+                testScreen.classList.remove('hidden');
+                startTime = new Date();
+                loadQuestion(0);
+            });
+        });
+
+        // 知识点专项练习事件
+        document.querySelectorAll('.knowledge-point').forEach(point => {
+            point.addEventListener('click', (e) => {
+                const knowledge = e.target.dataset.knowledge;
+                let relatedQuestions = [];
+                
+                // 根据知识点匹配相关题目
+                switch(knowledge) {
+                    case '长方体表面积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('长方体表面积') || 
+                            q.category === '立体图形表面积' ||
+                            q.title.includes('长方体表面积') ||
+                            q.title.includes('长方体')
+                        );
+                        break;
+                    case '圆柱体体积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('圆柱体体积') || 
+                            q.category === '立体图形体积' ||
+                            q.title.includes('圆柱体体积') ||
+                            q.title.includes('圆柱体')
+                        );
+                        break;
+                    case '正方体计算':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('正方体') || 
+                            q.title.includes('正方体') ||
+                            q.category === '正方体计算'
+                        );
+                        break;
+                    case '体积比例':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('比例') || 
+                            q.category === '体积比例' ||
+                            q.title.includes('比例')
+                        );
+                        break;
+                    case '平面图形比较':
+                        relatedQuestions = questions.filter(q => 
+                            q.category === '平面图形比较' ||
+                            q.title.includes('比较') ||
+                            q.content.includes('周长') ||
+                            q.content.includes('面积')
+                        );
+                        break;
+                    case '正比例反比例':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('正比例') || 
+                            q.knowledgePoint.includes('反比例') ||
+                            q.title.includes('正比例') ||
+                            q.title.includes('反比例') ||
+                            q.content.includes('正比例') ||
+                            q.content.includes('反比例')
+                        );
+                        break;
+                    case '长方体体积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('长方体体积') || 
+                            q.category === '立体图形体积' ||
+                            q.title.includes('长方体体积') ||
+                            q.content.includes('长方体体积')
+                        );
+                        break;
+                    case '圆柱体表面积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('圆柱体表面积') || 
+                            q.category === '立体图形表面积' ||
+                            q.title.includes('圆柱体表面积') ||
+                            q.title.includes('圆柱体')
+                        );
+                        break;
+                    default:
+                        // 如果没有精确匹配，使用模糊匹配
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes(knowledge) || 
+                            q.title.includes(knowledge) ||
+                            q.content.includes(knowledge) ||
+                            q.category.includes(knowledge)
+                        );
+                }
+                
+                // 如果还是没有找到相关题目，从所有题目中随机选择
+                if (relatedQuestions.length === 0) {
+                    // 为每个知识点创建专属题目
+                    const customQuestions = createCustomQuestions(knowledge);
+                    relatedQuestions = customQuestions;
+                }
+                
+                // 随机选择3道相关题目
+                const practiceQuestions = relatedQuestions
+                    .sort(() => Math.random() - 0.5)
+                    .slice(0, Math.min(3, relatedQuestions.length));
+                
+                selectedModule = 0; // 专项练习模块
+                moduleQuestions = practiceQuestions;
+                userAnswers = new Array(moduleQuestions.length).fill(null);
+                userScore = 0;
+                currentQuestionIndex = 0;
+                
+                document.getElementById('current-module').textContent = `${knowledge}专项练习`;
+                document.getElementById('current-score').textContent = '0';
+                
+                moduleSelectScreen.classList.add('hidden');
+                testScreen.classList.remove('hidden');
+                startTime = new Date();
+                loadQuestion(0);
+            });
+        });
+
+        // 创建自定义题目函数
+        function createCustomQuestions(knowledge) {
+            const customQuestions = [];
+            
+            switch(knowledge) {
+                case '长方体表面积':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "长方体表面积计算练习",
+                        content: "一个长方体长6cm、宽5cm、高4cm，它的表面积是多少cm²？",
+                        type: "calculation",
+                        answer: ["148"],
+                        explanation: "长方体表面积公式：S = 2(ab + ac + bc)。代入数值：2×(6×5 + 6×4 + 5×4) = 2×(30 + 24 + 20) = 2×74 = 148 cm²。",
+                        knowledgePoint: "长方体表面积公式应用",
+                        category: "立体图形表面积"
+                    });
+                    break;
+                case '圆柱体体积':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "圆柱体体积计算练习",
+                        content: "一个圆柱体底面半径3cm，高6cm，它的体积是多少cm³？（π取3.14）",
+                        type: "calculation",
+                        answer: ["169.56"],
+                        explanation: "圆柱体体积公式：V = πr²h。代入数值：3.14×3²×6 = 3.14×9×6 = 169.56 cm³。",
+                        knowledgePoint: "圆柱体体积公式应用",
+                        category: "立体图形体积"
+                    });
+                    break;
+                case '正方体计算':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "正方体体积计算",
+                        content: "一个正方体棱长5cm，它的体积是多少cm³？",
+                        type: "calculation",
+                        answer: ["125"],
+                        explanation: "正方体体积公式：V = a³。代入数值：5³ = 125 cm³。",
+                        knowledgePoint: "正方体体积公式",
+                        category: "正方体计算"
+                    });
+                    break;
+                case '体积比例':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "体积比例关系练习",
+                        content: "两个长方体，底面积相同，第一个的高是第二个的2倍，那么第一个的体积是第二个的（ ）倍。",
+                        type: "multiple-choice",
+                        options: ["A. 2", "B. 4", "C. 1/2", "D. 无法确定"],
+                        answer: "A",
+                        explanation: "长方体体积公式：V = Sh。当S相同时，V与h成正比。第一个的h是第二个的2倍，所以V也是2倍。",
+                        knowledgePoint: "底面积不变时，体积与高成正比",
+                        category: "体积比例"
+                    });
+                    break;
+                case '平面图形比较':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "周长相同的图形面积比较",
+                        content: "周长都是16cm的正方形和长方形（长5cm，宽3cm），哪个面积更大？",
+                        type: "multiple-choice",
+                        options: ["A. 正方形", "B. 长方形", "C. 一样大", "D. 无法比较"],
+                        answer: "A",
+                        explanation: "正方形边长：16÷4 = 4cm，面积 = 4×4 = 16cm²。长方形面积 = 5×3 = 15cm²。所以正方形面积更大。",
+                        knowledgePoint: "周长相同的情况下，正方形面积比长方形大",
+                        category: "平面图形比较"
+                    });
+                    break;
+                case '正比例反比例':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "正比例关系判断",
+                        content: "当速度保持不变时，路程与时间的关系是（ ）。",
+                        type: "multiple-choice",
+                        options: ["A. 正比例", "B. 反比例", "C. 不成比例", "D. 无法确定"],
+                        answer: "A",
+                        explanation: "路程 = 速度×时间。当速度不变时，路程与时间成正比。",
+                        knowledgePoint: "正比例关系的判断",
+                        category: "正比例反比例"
+                    });
+                    break;
+                default:
+                    // 默认创建通用题目
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "数学知识应用",
+                        content: "数学在我们的生活中非常重要，你能说出一个数学在日常生活中的应用例子吗？",
+                        type: "fill-blank",
+                        answer: ["购物计算", "时间安排", "测量距离", "面积计算"],
+                        explanation: "数学在生活中有很多应用，比如购物时计算价格、安排时间、测量面积等。",
+                        knowledgePoint: "数学在生活中的应用",
+                        category: "综合应用"
+                    });
+            }
+            
+            return customQuestions;
+        }
+
+        backToWelcomeBtn.addEventListener('click', () => {
+            moduleSelectScreen.classList.add('hidden');
+            welcomeScreen.classList.remove('hidden');
+        });
+
+        backToModulesBtn.addEventListener('click', () => {
+            resultScreen.classList.add('hidden');
+            moduleSelectScreen.classList.remove('hidden');
+            updateLearningAnalysis();
+        });
+
+        // 加载题目
+        function loadQuestion(index) {
+            const question = moduleQuestions[index];
+            document.getElementById('current-question').textContent = index + 1;
+            document.getElementById('question-title').textContent = question.title;
+            document.getElementById('question-content').textContent = question.content;
+            
+            const answerOptionsContainer = document.getElementById('answer-options');
+            answerOptionsContainer.innerHTML = '';
+
+            if (question.type === 'multiple-choice') {
+                question.options.forEach(option => {
+                    const optionDiv = document.createElement('div');
+                    optionDiv.className = 'flex items-center p-4 border border-cyan-900/30 rounded-lg hover:bg-cyan-900/20 transition-all duration-300 cursor-pointer';
+                    optionDiv.innerHTML = `
+                        <input type="radio" id="option-${option}" name="answer" value="${option.charAt(0)}" class="w-5 h-5 text-indigo-600">
+                        <label for="option-${option}" class="ml-3 text-lg text-cyan-100 cursor-pointer">${option}</label>
+                    `;
+                    answerOptionsContainer.appendChild(optionDiv);
+                });
+            } else if (question.type === 'true-false') {
+                question.options.forEach(option => {
+                    const optionDiv = document.createElement('div');
+                    optionDiv.className = 'flex items-center p-4 border border-cyan-900/30 rounded-lg hover:bg-cyan-900/20 transition-all duration-300 cursor-pointer';
+                    const displayText = option === '√' ? '<span class="text-green-500 text-xl">✓</span>' : '<span class="text-red-500 text-xl">✗</span>';
+                    optionDiv.innerHTML = `
+                        <input type="radio" id="option-${option}" name="answer" value="${option}" class="w-5 h-5 text-indigo-600">
+                        <label for="option-${option}" class="ml-3 text-lg text-cyan-100 cursor-pointer">${displayText}</label>
+                    `;
+                    answerOptionsContainer.appendChild(optionDiv);
+                });
+            } else if (question.type === 'fill-blank') {
+                for (let i = 0; i < question.answer.length; i++) {
+                    const inputDiv = document.createElement('div');
+                    inputDiv.className = 'mb-4';
+                    inputDiv.innerHTML = `
+                        <label for="blank-${i}" class="block text-sm font-medium text-cyan-300 mb-2">答案 ${i+1}：</label>
+                        <input type="text" id="blank-${i}" name="answer[]" class="w-full px-4 py-3 border border-cyan-500/30 rounded-md bg-transparent text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400 text-lg" placeholder="请输入答案">
+                    `;
+                    answerOptionsContainer.appendChild(inputDiv);
+                }
+            } else if (question.type === 'calculation' || question.type === 'application') {
+                for (let i = 0; i < question.answer.length; i++) {
+                    const inputDiv = document.createElement('div');
+                    inputDiv.className = 'mb-4';
+                    inputDiv.innerHTML = `
+                        <label for="calc-${i}" class="block text-sm font-medium text-cyan-300 mb-2">答案 ${i+1}：</label>
+                        <input type="text" id="calc-${i}" name="answer[]" class="w-full px-4 py-3 border border-cyan-500/30 rounded-md bg-transparent text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400 text-lg" placeholder="请输入计算结果">
+                    `;
+                    answerOptionsContainer.appendChild(inputDiv);
+                }
+            }
+
+            // 恢复之前的答案
+            if (userAnswers[index]) {
+                if (question.type === 'multiple-choice' || question.type === 'true-false') {
+                    const radio = document.querySelector(`input[value="${userAnswers[index]}"]`);
+                    if (radio) radio.checked = true;
+                } else {
+                    userAnswers[index].forEach((ans, i) => {
+                        const input = document.getElementById(`blank-${i}`) || document.getElementById(`calc-${i}`);
+                        if (input) input.value = ans;
+                    });
+                }
+            }
+
+            // 更新进度条
+            const progress = ((index + 1) / moduleQuestions.length) * 100;
+            document.getElementById('progress-value').style.width = `${progress}%`;
+
+            // 更新按钮状态
+            prevBtn.classList.toggle('hidden', index === 0);
+            nextBtn.classList.toggle('hidden', index === moduleQuestions.length - 1);
+            submitBtn.classList.remove('hidden');
+
+            currentQuestionIndex = index;
+        }
+
+        // 提交答案
+        submitBtn.addEventListener('click', () => {
+            submitAnswer();
+        });
+
+        // 下一题按钮
+        nextBtn.addEventListener('click', () => {
+            // 检查当前题目是否已经回答并检查对错
+            if (userAnswers[currentQuestionIndex] === null) {
+                alert('请先提交答案并检查对错后再进入下一题！');
+                return;
+            }
+            if (currentQuestionIndex < moduleQuestions.length - 1) {
+                loadQuestion(currentQuestionIndex + 1);
+            }
+        });
+
+        // 上一题按钮
+        prevBtn.addEventListener('click', () => {
+            if (currentQuestionIndex > 0) {
+                loadQuestion(currentQuestionIndex - 1);
+            }
+        });
+
+        // 提交答案
+        function submitAnswer() {
+            const question = moduleQuestions[currentQuestionIndex];
+            let userAnswer;
+
+            if (question.type === 'multiple-choice' || question.type === 'true-false') {
+                const selectedRadio = document.querySelector('input[name="answer"]:checked');
+                if (!selectedRadio) {
+                    alert('请选择一个答案！');
+                    return;
+                }
+                userAnswer = selectedRadio.value;
+                userAnswers[currentQuestionIndex] = userAnswer;
+            } else {
+                const inputs = document.querySelectorAll('input[name="answer[]"]');
+                userAnswer = Array.from(inputs).map(input => input.value.trim());
+                if (userAnswer.some(ans => ans === '')) {
+                    alert('请填写所有答案！');
+                    return;
+                }
+                userAnswers[currentQuestionIndex] = userAnswer;
+            }
+
+            // 检查答案是否正确
+            const isCorrect = checkAnswer(question, userAnswer);
+            
+            // 更新知识点统计
+            if (question.category) {
+                knowledgeStats[question.category].total++;
+                if (isCorrect) {
+                    knowledgeStats[question.category].correct++;
+                }
+            }
+            
+            if (isCorrect) {
+                userScore++;
+                document.getElementById('current-score').textContent = userScore;
+                showFeedback(true);
+            } else {
+                showFeedback(false, question);
+            }
+
+            // 检查是否所有题目都已回答
+            const allAnswered = userAnswers.every(ans => ans !== null);
+            
+            // 如果是最后一题且所有题目都已回答，显示结果
+            if (currentQuestionIndex === moduleQuestions.length - 1 && allAnswered) {
+                setTimeout(() => {
+                    endTime = new Date();
+                    showResult();
+                }, 2000);
+            } else if (currentQuestionIndex < moduleQuestions.length - 1) {
+                setTimeout(() => {
+                    loadQuestion(currentQuestionIndex + 1);
+                }, 1500);
+            } else {
+                // 如果是最后一题但有未回答的题目，提示用户
+                setTimeout(() => {
+                    alert('还有题目未完成，请继续完成所有题目！');
+                }, 1500);
+            }
+        }
+
+        // 检查答案
+        function checkAnswer(question, userAnswer) {
+            if (question.type === 'multiple-choice' || question.type === 'true-false') {
+                return userAnswer === question.answer;
+            } else {
+                if (userAnswer.length !== question.answer.length) return false;
+                return userAnswer.every((ans, i) => ans.toLowerCase() === question.answer[i].toLowerCase());
+            }
+        }
+
+        // 显示反馈
+        function showFeedback(isCorrect, question) {
+            const feedbackDiv = document.createElement('div');
+            feedbackDiv.className = `fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 px-12 py-8 rounded-2xl text-white text-2xl font-bold animate-bounce-in z-50 glass-morphism border-2`;
+            feedbackDiv.style.borderColor = isCorrect ? 'var(--primary-color)' : 'var(--secondary-color)';
+            
+            if (isCorrect) {
+                feedbackDiv.innerHTML = `
+                    <div class="text-center">
+                        <i data-lucide="check-circle" class="w-16 h-16 text-cyan-400 mx-auto mb-4"></i>
+                        <span class="text-cyan-100">回答正确！</span>
+                    </div>
+                `;
+                createConfetti();
+            } else {
+                feedbackDiv.innerHTML = `
+                    <div class="text-center">
+                        <i data-lucide="x-circle" class="w-16 h-16 text-pink-400 mx-auto mb-4"></i>
+                        <span class="text-pink-100">回答错误！</span>
+                        <p class="text-lg mt-4 text-cyan-200">正确答案：${Array.isArray(question.answer) ? question.answer.join(', ') : question.answer}</p>
+                    </div>
+                `;
+            }
+            
+            document.body.appendChild(feedbackDiv);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                feedbackDiv.remove();
+            }, 2000);
+        }
+
+        // 创建庆祝特效
+        function createConfetti() {
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.backgroundColor = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                confetti.style.animationDelay = Math.random() * 3 + 's';
+                document.body.appendChild(confetti);
+
+                setTimeout(() => {
+                    confetti.remove();
+                }, 3000);
+            }
+        }
+
+        // 显示结果
+        function showResult() {
+            testScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+
+            const totalQuestions = moduleQuestions.length;
+            const accuracy = Math.round((userScore / totalQuestions) * 100);
+            const timeSpent = Math.round((endTime - startTime) / 1000);
+
+            document.getElementById('total-score').textContent = userScore;
+            document.getElementById('accuracy-rate').textContent = `${accuracy}%`;
+            document.getElementById('time-spent').textContent = timeSpent;
+
+            // 更新知识点详细分析
+            updateKnowledgeDetailAnalysis();
+
+            // 更新错题分析
+            const errorAnalysisContainer = document.getElementById('error-analysis');
+            errorAnalysisContainer.innerHTML = '';
+
+            const wrongAnswers = userAnswers.map((ans, i) => {
+                if (!checkAnswer(moduleQuestions[i], ans)) {
+                    return { question: moduleQuestions[i], userAnswer: ans };
+                }
+                return null;
+            }).filter(item => item !== null);
+
+            if (wrongAnswers.length === 0) {
+                errorAnalysisContainer.innerHTML = `
+                    <div class="text-center py-8">
+                        <i data-lucide="check-circle" class="w-16 h-16 text-green-400 mx-auto mb-4"></i>
+                        <p class="text-xl text-green-400 font-semibold">太棒了！你没有错题！</p>
+                    </div>
+                `;
+            } else {
+                errorAnalysisContainer.innerHTML = `
+                    <div class="space-y-4">
+                        ${wrongAnswers.map((item, index) => `
+                            <div class="bg-cyan-900/20 border border-cyan-900/50 rounded-lg p-4">
+                                <div class="flex justify-between items-start mb-3">
+                                    <h5 class="font-bold text-white">错题 ${index + 1}：${item.question.title}</h5>
+                                    <span class="bg-pink-900/50 text-pink-400 text-xs px-2 py-1 rounded">${item.question.knowledgePoint}</span>
+                                </div>
+                                <p class="text-cyan-200 mb-3">${item.question.content}</p>
+                                <div class="space-y-2 text-sm">
+                                    <p class="text-pink-400"><strong>你的答案：</strong><span class="text-white">${Array.isArray(item.userAnswer) ? item.userAnswer.join(', ') : item.userAnswer}</span></p>
+                                    <p class="text-green-400"><strong>正确答案：</strong><span class="text-white">${Array.isArray(item.question.answer) ? item.question.answer.join(', ') : item.question.answer}</span></p>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
+            // 更新AI学习建议
+            updateAISuggestions();
+
+            lucide.createIcons();
+        }
+
+        // 更新知识点详细分析
+        function updateKnowledgeDetailAnalysis() {
+            const categories = [
+                { name: "立体图形表面积", element: "surface-area" },
+                { name: "立体图形体积", element: "volume" },
+                { name: "体积比例", element: "ratio" },
+                { name: "平面图形比较", element: "plane-area" }
+            ];
+
+            categories.forEach(category => {
+                const stats = knowledgeStats[category.name];
+                const element = category.element;
+                
+                if (stats.total > 0) {
+                    const percentage = Math.round((stats.correct / stats.total) * 100);
+                    document.getElementById(`${element}-score`).textContent = `${stats.correct}/${stats.total}`;
+                    document.getElementById(`${element}-detail-progress`).style.width = `${percentage}%`;
+                } else {
+                    document.getElementById(`${element}-score`).textContent = `0/0`;
+                    document.getElementById(`${element}-detail-progress`).style.width = `0%`;
+                }
+            });
+        }
+
+        // 更新AI学习建议
+        function updateAISuggestions() {
+            const suggestions = [];
+            
+            // 根据知识点掌握情况生成建议
+            Object.keys(knowledgeStats).forEach(category => {
+                const stats = knowledgeStats[category];
+                if (stats.total > 0) {
+                    const mastery = (stats.correct / stats.total) * 100;
+                    
+                    if (mastery < 40) {
+                        suggestions.push(`建议重点加强${category}的基础概念学习和公式记忆`);
+                    } else if (mastery < 70) {
+                        suggestions.push(`建议多做${category}的练习题，提高熟练度`);
+                    }
+                }
+            });
+            
+            // 如果建议太少，添加通用建议
+            if (suggestions.length < 3) {
+                const generalSuggestions = [
+                    "建议定期复习已学知识点，巩固记忆",
+                    "可以尝试用不同方法解题，拓宽思路",
+                    "建议将几何知识与实际生活联系起来，加深理解",
+                    "遇到难题时，可以画图辅助分析",
+                    "建议制作错题本，定期回顾错题"
+                ];
+                
+                generalSuggestions.forEach(suggestion => {
+                    if (suggestions.length < 3 && !suggestions.includes(suggestion)) {
+                        suggestions.push(suggestion);
+                    }
+                });
+            }
+            
+            // 更新建议内容
+            const suggestionsContainer = document.getElementById('ai-suggestions');
+            suggestionsContainer.innerHTML = `
+                <p class="text-cyan-100 mb-3">根据你的测试结果，AI系统为你提供以下学习建议：</p>
+                <ul class="list-disc pl-6 space-y-3">
+                    ${suggestions.slice(0, 3).map((suggestion, index) => `
+                        <li id="suggestion-${index + 1}" class="text-cyan-200">${suggestion}</li>
+                    `).join('')}
+                </ul>
+            `;
+        }
+
+        // 查看错题本
+        reviewBtn.addEventListener('click', () => {
+            resultScreen.classList.add('hidden');
+            errorBookScreen.classList.remove('hidden');
+
+            const errorListContainer = document.getElementById('error-list');
+            errorListContainer.innerHTML = '';
+
+            const wrongAnswers = userAnswers.map((ans, i) => {
+                if (!checkAnswer(moduleQuestions[i], ans)) {
+                    return { question: moduleQuestions[i], userAnswer: ans };
+                }
+                return null;
+            }).filter(item => item !== null);
+
+            if (wrongAnswers.length === 0) {
+                errorListContainer.innerHTML = `
+                    <div class="text-center py-12">
+                        <i data-lucide="check-circle" class="w-20 h-20 text-green-400 mx-auto mb-6"></i>
+                        <p class="text-2xl text-green-400 font-semibold">太棒了！你没有错题！</p>
+                    </div>
+                `;
+            } else {
+                errorListContainer.innerHTML = `
+                    <div class="space-y-6">
+                        ${wrongAnswers.map((item, index) => `
+                            <div class="card p-6">
+                                <div class="flex justify-between items-start mb-4">
+                                    <div>
+                                        <h4 class="font-bold text-xl text-white mb-2">${item.question.title}</h4>
+                                        <span class="bg-cyan-900/50 text-cyan-400 text-xs px-3 py-1 rounded-full">${item.question.category}</span>
+                                    </div>
+                                    <span class="bg-pink-900/50 text-pink-400 text-xs px-3 py-1 rounded-full">错题</span>
+                                </div>
+                                <p class="text-cyan-100 mb-6">${item.question.content}</p>
+                                <div class="space-y-4">
+                                    <div class="flex items-start">
+                                        <span class="text-pink-400 font-semibold w-24">你的答案：</span>
+                                        <span class="text-white">${Array.isArray(item.userAnswer) ? item.userAnswer.join(', ') : item.userAnswer}</span>
+                                    </div>
+                                    <div class="flex items-start">
+                                        <span class="text-green-400 font-semibold w-24">正确答案：</span>
+                                        <span class="text-white">${Array.isArray(item.question.answer) ? item.question.answer.join(', ') : item.question.answer}</span>
+                                    </div>
+                                    <div class="flex items-start">
+                                        <span class="text-yellow-400 font-semibold w-24">知识点：</span>
+                                        <span class="text-white">${item.question.knowledgePoint}</span>
+                                    </div>
+                                    <div class="flex items-start">
+                                        <span class="text-cyan-400 font-semibold w-24">解析：</span>
+                                        <span class="text-white">${item.question.explanation}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+            
+            lucide.createIcons();
+        });
+
+        // 返回结果页面
+        backToResultBtn.addEventListener('click', () => {
+            errorBookScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+        });
+
+        // 重新挑战
+        restartBtn.addEventListener('click', () => {
+            // 重置所有状态
+            currentQuestionIndex = 0;
+            userAnswers = [];
+            userScore = 0;
+            document.getElementById('current-score').textContent = '0';
+            resultScreen.classList.add('hidden');
+            welcomeScreen.classList.remove('hidden');
+            document.getElementById('student-name').value = '';
+        });
+
+        // AI学伴交互功能
+        const aiTeacherBtn = document.getElementById('ai-teacher-btn');
+        const aiChatBubble = document.getElementById('ai-chat-bubble');
+        const aiMessage = document.getElementById('ai-message');
+        const aiInput = document.getElementById('ai-input');
+
+        // AI老师知识库
+        const aiKnowledgeBase = {
+            '表面积': '表面积是指立体图形所有面的面积之和。常见的公式有：\n- 长方体：S=2(ab+ac+bc)\n- 正方体：S=6a²\n- 圆柱体：S=2πr²+2πrh',
+            '体积': '体积是指立体图形所占空间的大小。常见的公式有：\n- 长方体：V=abh\n- 正方体：V=a³\n- 圆柱体：V=πr²h',
+            '比例': '在体积计算中，当高度不变时，体积与底面积成正比；当体积不变时，底面积与高度成反比。',
+            '周长': '周长相同的图形中，圆形的面积最大，其次是正方形，然后是长方形。',
+            '公式': '常用的几何公式包括：\n- 长方体表面积：S=2(ab+ac+bc)\n- 长方体体积：V=abh\n- 正方体表面积：S=6a²\n- 正方体体积：V=a³\n- 圆柱体表面积：S=2πr²+2πrh\n- 圆柱体体积：V=πr²h',
+            '帮助': '我是你的AI学习伙伴刘老师，可以帮你解答几何问题、提供学习建议，或者解释数学概念。你可以问我关于表面积、体积、公式等问题。',
+            '你好': '你好！我是刘老师，很高兴能帮助你学习几何知识。有什么问题我可以帮你解答吗？',
+            '加油': '加油！你一定可以掌握这些几何知识的。如果有任何疑问，随时可以问我。',
+            '谢谢': '不客气！能够帮助你学习是我的荣幸。',
+            '再见': '再见！祝你学习进步！有问题随时来找我。'
+        };
+
+        // 显示/隐藏聊天框
+        aiTeacherBtn.addEventListener('click', () => {
+            aiChatBubble.classList.toggle('hidden');
+            if (!aiChatBubble.classList.contains('hidden')) {
+                aiInput.focus();
+            }
+        });
+
+        // 点击页面其他地方隐藏聊天框
+        document.addEventListener('click', (e) => {
+            if (!aiTeacherBtn.contains(e.target) && !aiChatBubble.contains(e.target)) {
+                aiChatBubble.classList.add('hidden');
+            }
+        });
+
+        // 处理用户输入
+        aiInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && aiInput.value.trim()) {
+                const userQuestion = aiInput.value.trim();
+                aiInput.value = '';
+                
+                // 显示用户正在输入的状态
+                aiMessage.textContent = '正在思考...';
+                
+                // 延迟回复，模拟思考过程
+                setTimeout(() => {
+                    const response = getAIResponse(userQuestion);
+                    aiMessage.textContent = response;
+                }, 800);
+            }
+        });
+
+        // 获取AI回复
+        function getAIResponse(question) {
+            question = question.toLowerCase();
+            
+            // 检查关键词匹配
+            for (const [keyword, answer] of Object.entries(aiKnowledgeBase)) {
+                if (question.includes(keyword)) {
+                    return answer;
+                }
+            }
+            
+            // 根据学习进度提供个性化建议
+            if (question.includes('建议') || question.includes('怎么学')) {
+                return generatePersonalizedAdvice();
+            }
+            
+            // 默认回复
+            return '这个问题有点难，让我想想... 其实几何学习需要多练习，你可以尝试多做一些例题来加深理解。如果有具体的题目不会做，也可以问我哦！';
+        }
+
+        // 生成个性化学习建议
+        function generatePersonalizedAdvice() {
+            const completedModules = JSON.parse(localStorage.getItem('completedModules') || '[]');
+            
+            if (completedModules.length === 0) {
+                return '建议你从基础的表面积计算开始学习，掌握基本公式后再学习体积计算。多做练习题可以帮助你更好地理解概念。';
+            } else if (completedModules.includes(1) && !completedModules.includes(2)) {
+                return '你已经完成了表面积模块，接下来可以重点学习体积计算。记住体积公式和表面积公式的区别，多做对比练习。';
+            } else {
+                return '根据你的学习进度，建议你重点复习薄弱的知识点，可以通过专项练习来加强。同时，多做一些综合性题目来提高应用能力。';
+            }
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            createStars();
+            lucide.createIcons();
+            
+            // AI老师欢迎语
+            setTimeout(() => {
+                aiChatBubble.classList.remove('hidden');
+                aiMessage.textContent = '欢迎来到几何空间智能工作站！我是刘老师，你的AI学习伙伴。有任何问题都可以问我哦！';
+            }, 2000);
+        });
+    </script>
+</body>
+</html>
