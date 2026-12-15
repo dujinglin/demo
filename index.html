@@ -1424,6 +1424,15 @@
         const GEO_DB_VERSION = 1;
         let geoMemoryDb = null;
 
+        /* ===== 云端提交配置（QuickForm） =====
+           1) 打开 https://quickform.cn 注册并创建一个数据任务
+           2) 复制接口地址，如 https://quickform.cn/api/abc1234567
+           3) 把下面的 API_ID 换成 abc1234567
+           学生点「交给老师 → 提交到教师端」后，数据会存到云端，老师打开教师端即可拉取。 */
+        const QF_API_ID = 'cnnc8qludc';
+        const QF_API = 'https://quickform.cn/api/' + QF_API_ID;
+        const QF_AUTO_SUBMIT = false;   // 改成 true：每次练习结束自动提交，无需学生手动点
+
         function geoNow() { return new Date().toISOString(); }
 
         function geoHash(text) {
@@ -1527,6 +1536,9 @@
                 });
                 if (db.sessions.length > 5000) db.sessions = db.sessions.slice(-5000);
                 saveGeoDb(db);
+                if (typeof QF_AUTO_SUBMIT !== 'undefined' && QF_AUTO_SUBMIT) {
+                    setTimeout(function () { qfSubmitToCloud(); }, 0);
+                }
                 return true;
             } catch (e) { return false; }
         }
@@ -1559,6 +1571,37 @@
             payload.sessions = db.sessions.filter(function (x) { return x.sid === sid; });
             payload.attempts = db.attempts.filter(function (x) { return x.sid === sid; });
             return 'GEO1' + geoB64Encode(JSON.stringify(payload));
+        }
+
+        /* 把数据码提交到 QuickForm 云端，供教师端实时拉取 */
+        async function qfSubmitToCloud() {
+            if (!QF_API_ID || QF_API_ID === 'API_ID') {
+                return { ok: false, msg: '尚未配置云端接口（请把 QF_API_ID 换成你的任务 ID）' };
+            }
+            try {
+                const code = buildGeoShareCode();
+                const payload = JSON.parse(geoB64Decode(code.slice(4)));
+                const students = Object.keys(payload.students).map(k => payload.students[k]);
+                const stu = students[0] || {};
+                const body = {
+                    姓名: stu.name || studentName || '匿名',
+                    班级: stu.className || studentClass || '未分班',
+                    学生ID: stu.id || '',
+                    练习次数: payload.sessions.length,
+                    作答数: payload.attempts.length,
+                    数据码: code,
+                    提交时间: geoNow()
+                };
+                const res = await fetch(QF_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return { ok: true, msg: '已提交到云端，老师打开教师端即可看到。' };
+            } catch (e) {
+                return { ok: false, msg: '提交失败：' + (e && e.message ? e.message : e) };
+            }
         }
 
         let currentQuestionIndex = 0;
@@ -3435,6 +3478,22 @@
                 el.addEventListener('click', closeShareModal);
             });
 
+            const submitCloudBtn = document.getElementById('share-submit-cloud');
+            if (submitCloudBtn) {
+                submitCloudBtn.textContent = '提交到教师端';
+                submitCloudBtn.addEventListener('click', async function () {
+                    submitCloudBtn.disabled = true;
+                    const original = submitCloudBtn.textContent;
+                    submitCloudBtn.textContent = '提交中…';
+                    shareStatusEl.textContent = '';
+                    const r = await qfSubmitToCloud();
+                    submitCloudBtn.disabled = false;
+                    submitCloudBtn.textContent = original;
+                    shareStatusEl.textContent = r.msg;
+                    shareStatusEl.style.color = r.ok ? '#67e8f9' : '#fca5a5';
+                });
+            }
+
             document.getElementById('share-copy').addEventListener('click', function () {
                 const code = shareCodeEl.value;
                 if (!code) return;
@@ -3532,13 +3591,19 @@
 
             <div id="share-summary" class="text-sm text-cyan-100 bg-cyan-900/20 border border-cyan-500/20 rounded-lg px-3 py-2 mb-4"></div>
 
-            <label class="block text-xs text-cyan-300 mb-1">数据码（复制发给老师，或让老师直接打开这个文件）</label>
-            <textarea id="share-code" readonly rows="4" class="w-full px-3 py-2 bg-black/40 border border-cyan-500/30 rounded-lg text-[11px] text-cyan-100 font-mono focus:outline-none focus:ring-2 focus:ring-cyan-400"></textarea>
+            <div class="text-sm text-cyan-100 bg-cyan-900/20 border border-cyan-500/20 rounded-lg px-3 py-2 mb-3">
+                点击下方「提交到教师端」，成绩会自动上传，老师打开教师端就能看到，无需再复制数据码。
+            </div>
+            <div class="flex flex-wrap gap-2 mb-3">
+                <button type="button" id="share-submit-cloud" class="px-4 py-2 btn-primary rounded-lg text-sm font-semibold"> submitting… </button>
+            </div>
+
+            <label class="block text-xs text-cyan-300 mb-1">或复制数据码发给老师（备用方式）</label>
+            <textarea id="share-code" readonly rows="3" class="w-full px-3 py-2 bg-black/40 border border-cyan-500/30 rounded-lg text-[11px] text-cyan-100 font-mono focus:outline-none focus:ring-2 focus:ring-cyan-400"></textarea>
 
             <div class="flex flex-wrap gap-2 mt-3">
-                <button type="button" id="share-copy" class="px-4 py-2 btn-primary rounded-lg text-sm font-semibold">复制数据码</button>
+                <button type="button" id="share-copy" class="px-4 py-2 btn-secondary rounded-lg text-sm font-semibold">复制数据码</button>
                 <button type="button" id="share-download" class="px-4 py-2 btn-secondary rounded-lg text-sm font-semibold">下载数据文件</button>
-                <a href="index_教师.html" class="px-4 py-2 rounded-lg text-sm font-semibold border border-cyan-500/40 text-cyan-300 hover:bg-cyan-900/30 transition-colors">打开教师端</a>
             </div>
             <p id="share-status" class="text-xs text-cyan-300/80 mt-3 min-h-[1rem]"></p>
         </div>
