@@ -1,91 +1,3617 @@
-import https from 'node:https';
-
-const UPSTREAM_HOST = 'api.tokenrouter.com';
-const MODEL = 'deepseek/deepseek-v4.1-flash-1214-free';
-const FALLBACK_MODELS = ['deepseek/deepseek-v4.1-flash-1017-free'];
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS, GET',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Max-Age': '86400'
-};
-
-function reply(statusCode, body) {
-  return {
-    statusCode,
-    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, CORS),
-    body: typeof body === 'string' ? body : JSON.stringify(body)
-  };
-}
-
-function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
-
-function callUpstream(payload, key) {
-  return new Promise((resolve, reject) => {
-    const data = JSON.stringify(payload);
-    const req = https.request({
-      hostname: UPSTREAM_HOST, path: '/v1/chat/completions', method: 'POST', timeout: 25000,
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(data),
-        'Authorization': 'Bearer ' + key
-      }
-    }, (res) => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', c => text += c);
-      res.on('end', () => resolve({ status: res.statusCode, body: text }));
-    });
-    req.on('timeout', () => req.destroy(new Error('upstream timeout')));
-    req.on('error', reject);
-    req.write(data);
-    req.end();
-  });
-}
-
-export const main_handler = async (event, context) => {
-  const method = (event && (event.httpMethod || (event.requestContext && event.requestContext.httpMethod))) || 'GET';
-  if (method === 'OPTIONS') return { statusCode: 204, headers: CORS, body: '' };
-  if (method !== 'POST') return reply(200, { ok: true, service: 'ai-relay', model: MODEL });
-
-  const key = (process.env.TOKENROUTER_KEY || '').trim();
-  if (!key) return reply(500, { error: { message: 'missing env TOKENROUTER_KEY' } });
-
-  let input = {};
-  try { input = JSON.parse(event.body || '{}'); } catch (e) { return reply(400, { error: { message: 'invalid json' } }); }
-  if (!Array.isArray(input.messages) || !input.messages.length) return reply(400, { error: { message: 'messages required' } });
-
-  const basePayload = {
-    messages: input.messages.slice(-14),
-    stream: false,
-    temperature: typeof input.temperature === 'number' ? input.temperature : 0.6,
-    max_tokens: Math.min(Number(input.max_tokens) || 800, 1600)
-  };
-
-  const models = [MODEL].concat(FALLBACK_MODELS);
-  let lastStatus = 502;
-  let lastMsg = 'upstream error';
-
-  for (let mi = 0; mi < models.length; mi++) {
-    const tries = mi === 0 ? 3 : 2;
-    for (let t = 0; t < tries; t++) {
-      try {
-        const up = await callUpstream(Object.assign({}, basePayload, { model: models[mi] }), key);
-        let json = null;
-        try { json = JSON.parse(up.body); } catch (e) {}
-        if (up.status >= 200 && up.status < 300 && json && json.choices) return reply(200, json);
-        const msg = (json && json.error && (json.error.message || json.error)) || String(up.body || '').slice(0, 200) || 'empty response';
-        lastStatus = up.status;
-        lastMsg = msg || ('status ' + up.status);
-        if (!(up.status === 429 || up.status >= 500)) {
-          return reply(up.status, { error: { message: 'upstream ' + up.status + ': ' + lastMsg } });
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>几何空间智能工作站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.544.0/dist/umd/lucide.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700&family=Nunito:wght@400;500;600;700&display=swap');
+        
+        :root {
+            --primary-color: #00d4ff;
+            --secondary-color: #ff6b6b;
+            --accent-color: #ffd93d;
+            --background-color: #0a192f;
+            --card-background: #172a46;
+            --text-color: #ffffff;
+            --text-light: #a8b2d1;
+            --border-color: #2d3748;
+            --glow-primary: 0 0 20px rgba(0, 212, 255, 0.5);
+            --glow-secondary: 0 0 20px rgba(255, 107, 107, 0.5);
         }
-      } catch (err) {
-        lastStatus = 502;
-        lastMsg = err && err.message ? err.message : String(err);
-      }
-      if (t < tries - 1) await sleep(300 + t * 400);
-    }
-  }
-  return reply(502, { error: { message: 'upstream ' + lastStatus + ': ' + lastMsg } });
-};
+        
+        body {
+            background: linear-gradient(135deg, var(--background-color) 0%, #112240 100%);
+            color: var(--text-color);
+            font-family: 'Nunito', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        .tech-font {
+            font-family: 'Orbitron', monospace;
+        }
+        
+        .glass-morphism {
+            background: rgba(23, 42, 70, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: var(--glow-primary);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(45deg, var(--primary-color), #0099cc);
+            color: white;
+            border: none;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: var(--glow-primary);
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0, 212, 255, 0.4);
+        }
+        
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        .btn-primary:hover::before {
+            left: 100%;
+        }
+        
+        .btn-secondary {
+            background: linear-gradient(45deg, var(--secondary-color), #ff4757);
+            color: white;
+            border: none;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: var(--glow-secondary);
+        }
+        
+        .btn-secondary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(255, 107, 107, 0.4);
+        }
+        
+        .card {
+            background: var(--card-background);
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary-color), var(--secondary-color), var(--accent-color));
+        }
+        
+        .card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            border-color: var(--primary-color);
+        }
+        
+        .module-card {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            cursor: pointer;
+            border-radius: 1rem;
+            border: 2px solid transparent;
+            /* 双背景：内层深色卡面 + 外层渐变描边 */
+            background:
+                linear-gradient(135deg, #172a46, #10203a) padding-box,
+                linear-gradient(135deg, var(--primary-color), #7c5cff, var(--accent-color)) border-box;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+            transition: transform 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+        }
+
+        .module-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 18px 40px rgba(0, 212, 255, 0.18);
+        }
+
+        /* ===== AI 学伴（刘老师） ===== */
+        .ai-launcher {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+            background: none;
+            border: 0;
+            padding: 0;
+            cursor: pointer;
+            font: inherit;
+        }
+
+        .ai-avatar-frame {
+            position: relative;
+            display: block;
+            width: 4.5rem;
+            height: 4.5rem;
+            padding: 3px;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #00d4ff, #8b5cf6);
+            box-shadow: 0 10px 28px rgba(0, 212, 255, 0.35);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .ai-launcher:hover .ai-avatar-frame,
+        .ai-launcher:focus-visible .ai-avatar-frame {
+            transform: translateY(-3px) scale(1.04);
+            box-shadow: 0 14px 34px rgba(0, 212, 255, 0.5);
+        }
+
+        .ai-launcher:focus-visible {
+            outline: 2px solid #00d4ff;
+            outline-offset: 6px;
+            border-radius: 1rem;
+        }
+
+        .ai-avatar-img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 9999px;
+            background-image: url("data:image/jpeg;base64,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");
+            background-size: cover;
+            background-position: center;
+        }
+
+        .ai-online-dot {
+            position: absolute;
+            right: 1px;
+            bottom: 4px;
+            width: 12px;
+            height: 12px;
+            border-radius: 9999px;
+            background: #34d399;
+            border: 2px solid #0a192f;
+        }
+
+        .ai-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 10px;
+            border-radius: 9999px;
+            font-size: 12px;
+            line-height: 1.5;
+            font-weight: 700;
+            color: #e6f7ff;
+            background: rgba(10, 25, 47, 0.88);
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            backdrop-filter: blur(6px);
+            white-space: nowrap;
+        }
+
+        .ai-panel {
+            width: 23rem;
+            max-width: calc(100vw - 2rem);
+        }
+
+        .ai-chat-log {
+            max-height: 17rem;
+            padding-bottom: 0.625rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .ai-chat-log::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .ai-chat-log::-webkit-scrollbar-thumb {
+            background: rgba(0, 212, 255, 0.35);
+            border-radius: 999px;
+        }
+
+        .ai-bubble {
+            border-radius: 0.75rem;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.8125rem;
+            line-height: 1.65;
+            white-space: pre-line;
+            word-break: break-word;
+            max-width: 100%;
+        }
+
+        .ai-bubble-bot {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.25);
+            color: #e2f4ff;
+            align-self: flex-start;
+        }
+
+        .ai-bubble-user {
+            background: rgba(139, 92, 246, 0.22);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            color: #ffffff;
+            align-self: flex-end;
+        }
+
+        .ai-chip {
+            font-size: 0.75rem;
+            padding: 0.3rem 0.6rem;
+            border-radius: 9999px;
+            border: 1px solid rgba(0, 212, 255, 0.35);
+            color: #a8e9ff;
+            background: rgba(0, 212, 255, 0.06);
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .ai-chip:hover {
+            background: rgba(0, 212, 255, 0.18);
+            color: #ffffff;
+            border-color: #00d4ff;
+        }
+
+        /* ===== AI 学伴：设置面板 ===== */
+        .ai-settings {
+            width: 22rem;
+            max-width: calc(100vw - 2rem);
+        }
+
+        .ai-field label {
+            display: block;
+            font-size: 0.6875rem;
+            letter-spacing: 0.02em;
+            color: #8fdcf3;
+            margin-bottom: 0.3rem;
+        }
+
+        .ai-field input,
+        .ai-field select {
+            width: 100%;
+            min-height: 2.15rem;
+            padding: 0.5rem 0.65rem;
+            font-size: 0.8125rem;
+            color: #ffffff;
+            background: rgba(10, 25, 47, 0.8);
+            border: 1px solid rgba(0, 212, 255, 0.28);
+            border-radius: 0.5rem;
+            outline: none;
+        }
+
+        .ai-field input::placeholder {
+            color: rgba(168, 233, 255, 0.4);
+        }
+
+        .ai-field input:focus,
+        .ai-field select:focus {
+            border-color: #00d4ff;
+            box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.22);
+        }
+
+        .ai-field select option {
+            background: #0f2138;
+            color: #ffffff;
+        }
+
+        /* 回答正文的轻量排版 */
+        .ai-bubble strong {
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        .ai-bubble .ai-bullet {
+            position: relative;
+            padding-left: 0.85rem;
+        }
+
+        .ai-bubble .ai-bullet::before {
+            content: '';
+            position: absolute;
+            left: 0.15rem;
+            top: 0.62em;
+            width: 4px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(0, 212, 255, 0.85);
+        }
+
+        .ai-bubble .ai-note {
+            display: block;
+            margin-top: 0.35rem;
+            font-size: 0.6875rem;
+            color: rgba(168, 233, 255, 0.6);
+        }
+
+        .ai-thinking {
+            opacity: 0.85;
+        }
+
+        .ai-thinking::after {
+            content: '';
+            display: inline-block;
+            width: 0.9em;
+            text-align: left;
+            animation: aiDots 1.2s steps(4, end) infinite;
+        }
+
+        @keyframes aiDots {
+            0% { content: ''; }
+            25% { content: '·'; }
+            50% { content: '··'; }
+            75% { content: '···'; }
+        }
+
+        .ai-status-dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 999px;
+            background: #34d399;
+            box-shadow: 0 0 6px rgba(52, 211, 153, 0.9);
+            margin-right: 0.3rem;
+            vertical-align: middle;
+        }
+
+        .ai-status-dot.is-local {
+            background: #fbbf24;
+            box-shadow: 0 0 6px rgba(251, 191, 36, 0.8);
+        }
+
+        /* ===== 练习页操作按钮（图标与文字同行） ===== */
+        #test-screen #submit-btn,
+        #test-screen #prev-btn,
+        #test-screen #next-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        #test-screen #prev-btn.hidden,
+        #test-screen #next-btn.hidden {
+            display: none;
+        }
+
+        /* ===== 返回上一层 ===== */
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1.1rem;
+            border-radius: 0.75rem;
+            font-weight: 600;
+            font-size: 0.9375rem;
+            color: #7dd3fc;
+            border: 1px solid rgba(0, 212, 255, 0.45);
+            background: rgba(0, 212, 255, 0.06);
+            transition: all 0.25s ease;
+            cursor: pointer;
+        }
+
+        .back-link:hover,
+        .back-link:focus-visible {
+            background: rgba(0, 212, 255, 0.16);
+            color: #ffffff;
+            border-color: #00d4ff;
+        }
+        
+        @keyframes borderRotate {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 300% 0%; }
+        }
+        
+        .progress-bar {
+            height: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 9999px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .progress-value {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary-color), var(--accent-color));
+            transition: width 0.5s ease-in-out;
+            position: relative;
+        }
+        
+        .progress-value::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 20px;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4));
+            animation: shimmer 2s infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        
+        .animate-fade-in {
+            animation: fadeIn 0.8s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .animate-bounce-in {
+            animation: bounceIn 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        @keyframes bounceIn {
+            0% { opacity: 0; transform: scale(0.3) rotate(10deg); }
+            50% { opacity: 1; transform: scale(1.1) rotate(-5deg); }
+            70% { transform: scale(0.9) rotate(2deg); }
+            100% { opacity: 1; transform: scale(1) rotate(0deg); }
+        }
+        
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(5deg); }
+        }
+        
+        .animate-pulse-glow {
+            animation: pulseGlow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes pulseGlow {
+            from { box-shadow: 0 0 20px rgba(0, 212, 255, 0.5); }
+            to { box-shadow: 0 0 30px rgba(0, 212, 255, 0.8), 0 0 40px rgba(0, 212, 255, 0.4); }
+        }
+        
+        .confetti {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background-color: var(--accent-color);
+            border-radius: 2px;
+            animation: confetti-fall 4s ease-in-out forwards;
+        }
+        
+        @keyframes confetti-fall {
+            0% { 
+                transform: translateY(-10vh) rotate(0deg) scale(1); 
+                opacity: 1; 
+            }
+            100% { 
+                transform: translateY(100vh) rotate(1080deg) scale(0.5); 
+                opacity: 0; 
+            }
+        }
+        
+        .bg-grid {
+            background-image: 
+                linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        
+        .star {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            animation: twinkle 3s ease-in-out infinite;
+        }
+        
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 1; }
+        }
+        
+        .floating-icon {
+            position: absolute;
+            font-size: 2rem;
+            opacity: 0.6;
+            animation: floatIcon 6s ease-in-out infinite;
+        }
+        
+        @keyframes floatIcon {
+            0%, 100% { transform: translateY(0px) translateX(0px); }
+            25% { transform: translateY(-20px) translateX(10px); }
+            50% { transform: translateY(-10px) translateX(-10px); }
+            75% { transform: translateY(-30px) translateX(5px); }
+        }
+        
+        .knowledge-point {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.1), rgba(255, 107, 107, 0.1));
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 0.5rem;
+            padding: 0.5rem 1rem;
+            margin: 0.25rem;
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        
+        .knowledge-point:hover {
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.2), rgba(255, 107, 107, 0.2));
+            transform: translateY(-2px);
+        }
+
+        .knowledge-point::after {
+            content: '›';
+            margin-left: 0.4rem;
+            font-weight: 700;
+            opacity: 0.55;
+        }
+
+        .knowledge-point:hover::after {
+            opacity: 1;
+        }
+        
+        .analysis-card {
+            background: linear-gradient(135deg, rgba(23, 42, 70, 0.9), rgba(17, 34, 64, 1));
+            border: 1px solid rgba(0, 212, 255, 0.2);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .analysis-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--primary-color), var(--accent-color));
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <div id="app" class="container mx-auto p-4 sm:p-8 relative">
+        <!-- 星空背景 -->
+        <div id="stars-container" class="fixed inset-0 z-0 pointer-events-none"></div>
+        
+        <!-- 浮动图标装饰 -->
+        <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+            <i data-lucide="cube" class="floating-icon text-cyan-400" style="top: 12%; left: 1.5%; animation-delay: 0s;"></i>
+            <i data-lucide="cylinder" class="floating-icon text-purple-400" style="top: 8%; right: 1.5%; animation-delay: 1s;"></i>
+            <i data-lucide="sphere" class="floating-icon text-amber-400" style="top: 45%; left: 1%; animation-delay: 2s;"></i>
+            <i data-lucide="triangle" class="floating-icon text-pink-400" style="top: 70%; left: 1.5%; animation-delay: 3s;"></i>
+            <i data-lucide="square" class="floating-icon text-green-400" style="top: 55%; right: 1%; animation-delay: 4s;"></i>
+        </div>
+
+        <!-- AI学伴刘老师 -->
+        <div id="ai-teacher" class="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+            <!-- 对话面板 -->
+            <div id="ai-chat-bubble" class="hidden ai-panel glass-morphism rounded-2xl border border-cyan-500/30 overflow-hidden shadow-2xl">
+                <div class="flex items-center gap-3 px-4 py-3 bg-cyan-900/25 border-b border-cyan-900/60">
+                    <span class="ai-avatar-frame" style="width: 2.5rem; height: 2.5rem; padding: 2px; box-shadow: none;">
+                        <span class="ai-avatar-img" role="img" aria-label="刘老师头像"></span>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-bold text-white leading-tight truncate">刘老师 · AI 学伴</p>
+                        <p class="text-[11px] text-cyan-300 leading-tight truncate">
+                            <span id="ai-status-dot" class="ai-status-dot"></span><span id="ai-status">正在连接…</span>
+                        </p>
+                    </div>
+                    <button type="button" id="ai-settings-btn" class="p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-500/20 transition-colors" aria-label="AI 学伴设置">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" id="ai-close-btn" class="p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-500/20 transition-colors" aria-label="关闭对话">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div id="ai-chat-log" class="ai-chat-log px-3 pt-3"></div>
+
+                <div class="px-3 pb-3">
+                    <div id="ai-quick-asks" class="flex flex-wrap gap-1.5 mb-2.5">
+                        <button type="button" class="ai-chip" data-ask="长方体的表面积怎么算？">表面积怎么算</button>
+                        <button type="button" class="ai-chip" data-ask="体积公式有哪些？">体积公式</button>
+                        <button type="button" class="ai-chip" data-ask="给我一些学习建议">学习建议</button>
+                        <button type="button" class="ai-chip" data-ask="来 3 道圆柱体积的练习题">出题练手</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="ai-input" class="flex-1 min-w-0 px-3 py-2 bg-transparent border border-cyan-500/30 rounded-lg text-white placeholder-cyan-300/50 focus:outline-none focus:ring-2 focus:ring-cyan-400 text-sm" placeholder="什么问题都可以问，回车发送…">
+                        <button type="button" id="ai-send-btn" class="flex-shrink-0 w-9 h-9 rounded-lg btn-primary flex items-center justify-center" aria-label="发送问题">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 模型设置 -->
+            <div id="ai-settings" class="hidden ai-settings glass-morphism rounded-2xl border border-cyan-500/30 overflow-hidden shadow-2xl">
+                <div class="flex items-center gap-3 px-4 py-3 bg-cyan-900/25 border-b border-cyan-900/60">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-bold text-white leading-tight truncate">AI 学伴设置</p>
+                        <p class="text-[11px] text-cyan-300 leading-tight truncate">决定刘老师用哪个「大脑」回答</p>
+                    </div>
+                    <button type="button" id="ai-settings-close" class="p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-500/20 transition-colors" aria-label="关闭设置">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div class="px-4 py-3.5 space-y-3">
+                    <div class="ai-field">
+                        <label for="ai-channel">回答方式</label>
+                        <select id="ai-channel">
+                            <option value="auto">默认 · 免费大模型通道（免 Key，连续提问）</option>
+                            <option value="deepseek">DeepSeek（自备 Key）</option>
+                            <option value="glm">智谱 GLM（自备 Key）</option>
+                            <option value="moonshot">月之暗面 Kimi（自备 Key）</option>
+                            <option value="qwen">通义千问（自备 Key）</option>
+                            <option value="openai">OpenAI（自备 Key）</option>
+                            <option value="custom">自定义 · OpenAI 兼容</option>
+                        </select>
+                    </div>
+                    <div class="ai-field" id="ai-key-row">
+                        <label for="ai-key">API Key</label>
+                        <input id="ai-key" type="password" autocomplete="off" placeholder="sk-…（只保存在这台电脑的浏览器里）">
+                    </div>
+                    <div class="ai-field hidden" id="ai-endpoint-row">
+                        <label for="ai-endpoint">接口地址</label>
+                        <input id="ai-endpoint" type="text" autocomplete="off" placeholder="https://…/v1/chat/completions">
+                    </div>
+                    <div class="ai-field">
+                        <label for="ai-model">模型名（可留空用默认）</label>
+                        <input id="ai-model" type="text" autocomplete="off" placeholder="留空使用该通道的默认模型">
+                    </div>
+                    <p id="ai-settings-hint" class="text-[11px] text-cyan-300/70 leading-relaxed">
+                        默认免费通道无需配置，能回答各科问题；若偶尔不稳定，可填入自己的 Key 走专属通道，回答更快更稳。
+                    </p>
+                    <div class="flex gap-2 pt-0.5">
+                        <button type="button" id="ai-settings-save" class="flex-1 py-2 btn-primary rounded-lg text-sm font-semibold">保存并测试</button>
+                        <button type="button" id="ai-settings-reset" class="px-3 py-2 btn-secondary rounded-lg text-sm">恢复默认</button>
+                    </div>
+                    <p id="ai-settings-result" class="text-[11px] leading-relaxed"></p>
+                </div>
+            </div>
+
+            <!-- 悬浮入口：真人感头像 + 功能标签 -->
+            <button type="button" id="ai-teacher-btn" class="ai-launcher" aria-label="打开 AI 学伴刘老师，可以向她提问几何问题">
+                <span class="ai-avatar-frame">
+                    <span class="ai-avatar-img" role="img" aria-label="刘老师 AI 学伴头像"></span>
+                    <span class="ai-online-dot"></span>
+                </span>
+                <span class="ai-label">
+                    <i data-lucide="sparkles" class="w-3 h-3 text-cyan-300"></i>
+                    AI 学伴 · 点我提问
+                </span>
+            </button>
+        </div>
+        
+        <!-- 欢迎页面 -->
+        <div id="welcome-screen" class="flex flex-col items-center justify-center min-h-[80vh] animate-fade-in relative z-10">
+            <div class="text-center mb-16">
+                <div class="inline-block animate-float mb-6">
+                    <i data-lucide="cube" class="w-24 h-24 text-cyan-400 mx-auto"></i>
+                </div>
+                <h1 class="text-6xl sm:text-8xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600 animate-pulse-glow">几何空间智能工作站</h1>
+                <p class="text-2xl text-cyan-100 max-w-2xl mx-auto mb-8">欢迎来到未来数学世界！准备好探索几何奥秘了吗？</p>
+                <div class="flex flex-wrap justify-center gap-4 mb-8">
+                    <div class="bg-cyan-900/30 px-6 py-3 rounded-full border border-cyan-500/30">
+                        <span class="text-cyan-300 font-medium">智能检测</span>
+                    </div>
+                    <div class="bg-purple-900/30 px-6 py-3 rounded-full border border-purple-500/30">
+                        <span class="text-purple-300 font-medium">错题分析</span>
+                    </div>
+                    <div class="bg-amber-900/30 px-6 py-3 rounded-full border border-amber-500/30">
+                        <span class="text-amber-300 font-medium">个性化练习</span>
+                    </div>
+                    <div class="bg-pink-900/30 px-6 py-3 rounded-full border border-pink-500/30">
+                        <span class="text-pink-300 font-medium">AI助学</span>
+                    </div>
+                </div>
+                
+
+            </div>
+            <div class="glass-morphism p-10 w-full max-w-md animate-bounce-in rounded-2xl">
+                <div class="mb-6">
+                    <label for="student-name" class="block text-sm font-medium text-cyan-300 mb-3">请输入你的姓名：</label>
+                    <input type="text" id="student-name" class="w-full px-5 py-4 bg-transparent border border-cyan-500/30 rounded-lg text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400 text-lg" placeholder="例如：小科学家">
+                </div>
+                <div class="mb-8">
+                    <label for="student-class" class="block text-sm font-medium text-cyan-300 mb-3">
+                        所在班级 <span class="text-cyan-300/50">（选填，方便老师统计）</span>：
+                    </label>
+                    <input type="text" id="student-class" class="w-full px-5 py-3 bg-transparent border border-cyan-500/30 rounded-lg text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400" placeholder="例如：五年级1班" autocomplete="off">
+                </div>
+                <button id="start-btn" class="w-full py-4 px-6 btn-primary rounded-lg font-semibold text-xl flex items-center justify-center gap-3">
+                    <i data-lucide="rocket" class="w-6 h-6"></i>
+                    开启探索之旅
+                </button>
+                <p class="mt-5 text-center text-xs text-cyan-300/60">
+                    老师？<a href="index_教师.html" class="text-cyan-300 underline underline-offset-2 hover:text-white transition-colors">打开教师端 · 查看班级学习数据</a>
+                </p>
+            </div>
+        </div>
+
+        <!-- 模块选择页面 -->
+        <div id="module-select-screen" class="hidden animate-fade-in relative z-10">
+            <div class="text-center mb-16">
+                <h2 class="text-5xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">选择挑战模块</h2>
+                <p class="text-2xl text-cyan-100 mb-8">你好，<span id="module-select-name" class="font-semibold text-white">--</span>！请选择你想要挑战的知识点模块：</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 mb-12">
+                <!-- 模块1：立体图形表面积 -->
+                <div class="module-card p-6 sm:p-7 rounded-2xl animate-fade-in" data-module="1" style="animation-delay: 0s;">
+                    <div class="flex-1 flex items-start gap-5">
+                        <div class="flex-shrink-0 inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-cyan-900/50">
+                            <i data-lucide="box" class="w-8 h-8 text-cyan-400"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-xl sm:text-2xl font-bold tech-font text-white mb-2">立体图形表面积</h3>
+                            <p class="text-cyan-300 text-sm leading-relaxed mb-3">正方体、长方体、圆柱体的表面积计算</p>
+                            <p class="inline-flex items-center gap-1.5 text-cyan-200/80 text-xs bg-cyan-900/30 px-3 py-1 rounded-full">
+                                <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                                包含 5 道精选题目
+                            </p>
+                        </div>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-3.5 btn-primary rounded-lg font-semibold text-base transition-all duration-300 transform hover:-translate-y-1" data-module="1">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+
+                <!-- 模块2：立体图形体积 -->
+                <div class="module-card p-6 sm:p-7 rounded-2xl animate-fade-in" data-module="2" style="animation-delay: 0.08s;">
+                    <div class="flex-1 flex items-start gap-5">
+                        <div class="flex-shrink-0 inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-900/50">
+                            <i data-lucide="cylinder" class="w-8 h-8 text-blue-400"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-xl sm:text-2xl font-bold tech-font text-white mb-2">立体图形体积</h3>
+                            <p class="text-blue-300 text-sm leading-relaxed mb-3">正方体、长方体、圆柱体的体积计算</p>
+                            <p class="inline-flex items-center gap-1.5 text-blue-200/80 text-xs bg-blue-900/30 px-3 py-1 rounded-full">
+                                <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                                包含 5 道精选题目
+                            </p>
+                        </div>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-3.5 bg-gradient-to-r from-blue-500 to-cyan-500 text-white hover:from-blue-600 hover:to-cyan-600 rounded-lg font-semibold text-base transition-all duration-300 transform hover:-translate-y-1" data-module="2">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+
+                <!-- 模块3：体积比例关系 -->
+                <div class="module-card p-6 sm:p-7 rounded-2xl animate-fade-in" data-module="3" style="animation-delay: 0.16s;">
+                    <div class="flex-1 flex items-start gap-5">
+                        <div class="flex-shrink-0 inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-purple-900/50">
+                            <i data-lucide="layers" class="w-8 h-8 text-purple-400"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-xl sm:text-2xl font-bold tech-font text-white mb-2">体积比例关系</h3>
+                            <p class="text-purple-300 text-sm leading-relaxed mb-3">体积与底面积、高的比例关系</p>
+                            <p class="inline-flex items-center gap-1.5 text-purple-200/80 text-xs bg-purple-900/30 px-3 py-1 rounded-full">
+                                <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                                包含 5 道精选题目
+                            </p>
+                        </div>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-3.5 bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600 rounded-lg font-semibold text-base transition-all duration-300 transform hover:-translate-y-1" data-module="3">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+
+                <!-- 模块4：平面图形面积比较 -->
+                <div class="module-card p-6 sm:p-7 rounded-2xl animate-fade-in" data-module="4" style="animation-delay: 0.24s;">
+                    <div class="flex-1 flex items-start gap-5">
+                        <div class="flex-shrink-0 inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-900/50">
+                            <i data-lucide="shapes" class="w-8 h-8 text-amber-400"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 class="text-xl sm:text-2xl font-bold tech-font text-white mb-2">平面图形面积比较</h3>
+                            <p class="text-amber-300 text-sm leading-relaxed mb-3">周长相同的正方形、长方形、圆形面积比较</p>
+                            <p class="inline-flex items-center gap-1.5 text-amber-200/80 text-xs bg-amber-900/30 px-3 py-1 rounded-full">
+                                <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                                包含 5 道精选题目
+                            </p>
+                        </div>
+                    </div>
+                    <button class="start-module-btn w-full mt-6 py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:from-amber-600 hover:to-orange-600 rounded-lg font-semibold text-base transition-all duration-300 transform hover:-translate-y-1" data-module="4">
+                        <i data-lucide="play-circle" class="w-5 h-5 inline-block mr-2"></i>
+                        开始挑战
+                    </button>
+                </div>
+            </div>
+
+            <!-- 综合分析板块 -->
+            <div class="analysis-card mb-12 animate-fade-in">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-2xl font-bold tech-font text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+                        <i data-lucide="brain" class="w-8 h-8 inline-block mr-3 text-cyan-400"></i>
+                        智能学习分析
+                    </h3>
+                    <span class="bg-cyan-900/50 text-cyan-300 px-4 py-2 rounded-full text-sm border border-cyan-500/30">
+                        AI 驱动
+                    </span>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div>
+                        <h4 class="text-lg font-semibold text-white mb-4">知识点掌握情况</h4>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">立体图形表面积</span>
+                                    <span class="text-white font-medium" id="surface-area-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="surface-area-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">立体图形体积</span>
+                                    <span class="text-white font-medium" id="volume-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="volume-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">比例关系</span>
+                                    <span class="text-white font-medium" id="ratio-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="ratio-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between mb-2">
+                                    <span class="text-cyan-200">平面图形面积</span>
+                                    <span class="text-white font-medium" id="plane-area-mastery">--</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="plane-area-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-lg font-semibold text-white mb-4">薄弱知识点推荐</h4>
+                        <div id="weak-points" class="space-y-3">
+                            <p class="text-cyan-300 italic">完成测试后，系统将为你推荐需要加强的知识点</p>
+                        </div>
+                        
+                        <h4 class="text-lg font-semibold text-white mt-6 mb-4">学习建议</h4>
+                        <div id="learning-suggestions" class="space-y-2">
+                            <p class="text-cyan-300 italic">完成测试后，系统将为你提供个性化学习建议</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-8 pt-6 border-t border-cyan-900/50">
+                    <h4 class="text-lg font-semibold text-white mb-4">知识点专项练习</h4>
+                    <div id="knowledge-points-practice" class="flex flex-wrap gap-2">
+                        <span class="knowledge-point text-cyan-300 cursor-pointer hover:text-white" data-knowledge="长方体表面积">长方体表面积</span>
+                        <span class="knowledge-point text-purple-300 cursor-pointer hover:text-white" data-knowledge="圆柱体体积">圆柱体体积</span>
+                        <span class="knowledge-point text-amber-300 cursor-pointer hover:text-white" data-knowledge="正方体计算">正方体计算</span>
+                        <span class="knowledge-point text-pink-300 cursor-pointer hover:text-white" data-knowledge="体积比例">体积比例</span>
+                        <span class="knowledge-point text-green-300 cursor-pointer hover:text-white" data-knowledge="平面图形比较">平面图形比较</span>
+                        <span class="knowledge-point text-blue-300 cursor-pointer hover:text-white" data-knowledge="正比例反比例">正比例反比例</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-12 text-center">
+                <button id="back-to-welcome-btn" class="py-3 px-8 border border-cyan-500 text-cyan-400 rounded-lg font-semibold hover:bg-cyan-900/30 transition-all duration-300 flex items-center mx-auto">
+                    <i data-lucide="arrow-left" class="w-5 h-5 mr-2"></i>
+                    返回欢迎页面
+                </button>
+            </div>
+        </div>
+
+        <!-- 检测页面 -->
+        <div id="test-screen" class="hidden animate-fade-in relative z-10">
+            <!-- 返回上一层 -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <button type="button" class="exit-practice-btn back-link">
+                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    返回上一层
+                </button>
+                <p class="text-sm text-cyan-300/80">退出练习将返回「选择挑战模块」页，本次作答记录会被清空</p>
+            </div>
+
+            <div class="flex justify-between items-center mb-8">
+                <div>
+                    <h2 class="text-3xl font-bold tech-font text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">当前进度</h2>
+                    <p id="current-question-text" class="text-lg text-cyan-100">模块 <span id="current-module">1</span> / 3 - 题目 <span id="current-question">1</span> / 5</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-sm text-cyan-300">姓名：<span id="display-name" class="text-white">--</span></p>
+                    <p class="text-sm text-cyan-300">得分：<span id="current-score" class="text-white">0</span></p>
+                </div>
+            </div>
+            
+            <div class="progress-bar mb-8">
+                <div id="progress-value" class="progress-value" style="width: 0%"></div>
+            </div>
+
+            <div id="question-card" class="card p-8 mb-8 bg-opacity-80 backdrop-blur-sm">
+                <div class="flex items-center mb-6">
+                    <div class="w-12 h-12 rounded-full bg-cyan-900/50 flex items-center justify-center mr-4">
+                        <i data-lucide="help-circle" class="w-6 h-6 text-cyan-400"></i>
+                    </div>
+                    <h3 id="question-title" class="text-2xl font-bold text-white">题目标题</h3>
+                </div>
+                <div id="question-content" class="text-lg mb-8 text-cyan-100 pl-16">题目内容</div>
+                <div id="answer-options" class="space-y-4 pl-16">
+                    <!-- 答案选项将在这里动态生成 -->
+                </div>
+            </div>
+
+            <div class="flex justify-between">
+                <button id="prev-btn" class="py-3 px-8 btn-secondary rounded-lg font-semibold hidden flex-shrink-0 whitespace-nowrap">
+                    <i data-lucide="chevron-left" class="w-5 h-5 mr-2"></i>
+                    上一题
+                </button>
+                <button id="submit-btn" class="py-3 px-8 btn-primary rounded-lg font-semibold flex-shrink-0 whitespace-nowrap">
+                    提交答案
+                    <i data-lucide="send" class="w-5 h-5 ml-2"></i>
+                </button>
+                <button id="next-btn" class="py-3 px-8 btn-secondary rounded-lg font-semibold hidden flex-shrink-0 whitespace-nowrap">
+                    下一题
+                    <i data-lucide="chevron-right" class="w-5 h-5 ml-2"></i>
+                </button>
+            </div>
+
+            <div class="flex justify-center mt-10">
+                <button type="button" class="exit-practice-btn back-link text-sm">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    返回上一层
+                </button>
+            </div>
+        </div>
+
+        <!-- 结果页面 -->
+        <div id="result-screen" class="hidden animate-fade-in relative z-10">
+            <div class="text-center mb-16">
+                <div class="inline-block animate-float mb-6">
+                    <i data-lucide="trophy" class="w-24 h-24 text-yellow-400 mx-auto"></i>
+                </div>
+                <h2 class="text-5xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-orange-500 to-pink-500">挑战完成！</h2>
+                <p class="text-2xl text-cyan-100 mb-8">恭喜你，<span id="result-name" class="text-white font-semibold">--</span>！你成功完成了挑战！</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+                <div class="card p-8 text-center glass-morphism animate-float" style="animation-delay: 0s;">
+                    <div class="text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500 mb-4" id="total-score">0</div>
+                    <p class="text-xl text-cyan-300">总分</p>
+                </div>
+                <div class="card p-8 text-center glass-morphism animate-float" style="animation-delay: 0.2s;">
+                    <div class="text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-emerald-500 mb-4" id="accuracy-rate">0%</div>
+                    <p class="text-xl text-cyan-300">正确率</p>
+                </div>
+                <div class="card p-8 text-center glass-morphism animate-float" style="animation-delay: 0.4s;">
+                    <div class="text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500 mb-4" id="time-spent">0</div>
+                    <p class="text-xl text-cyan-300">用时（秒）</p>
+                </div>
+            </div>
+
+            <div class="analysis-card mb-12">
+                <h3 class="text-2xl font-bold tech-font mb-6 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+                    <i data-lucide="bar-chart-3" class="w-8 h-8 inline-block mr-3 text-cyan-400"></i>
+                    详细分析报告
+                </h3>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                    <div>
+                        <h4 class="text-xl font-semibold text-white mb-4">知识点掌握详情</h4>
+                        <div class="space-y-6">
+                            <div id="knowledge-detail-1" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-cyan-200">立体图形表面积</span>
+                                    <span class="text-lg text-white font-bold" id="surface-area-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="surface-area-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div id="knowledge-detail-2" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-purple-200">立体图形体积</span>
+                                    <span class="text-lg text-white font-bold" id="volume-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="volume-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div id="knowledge-detail-3" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-amber-200">体积比例关系</span>
+                                    <span class="text-lg text-white font-bold" id="ratio-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="ratio-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div id="knowledge-detail-4" class="space-y-2">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-lg text-pink-200">平面图形面积</span>
+                                    <span class="text-lg text-white font-bold" id="plane-area-score">0/0</span>
+                                </div>
+                                <div class="progress-bar">
+                                    <div id="plane-area-detail-progress" class="progress-value" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <h4 class="text-xl font-semibold text-white mb-4">错题分析</h4>
+                        <div id="error-analysis" class="space-y-6">
+                            <!-- 错题分析将在这里动态生成 -->
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-cyan-900/20 border border-cyan-500/30 rounded-xl p-6">
+                    <h4 class="text-xl font-semibold text-white mb-4">
+                        <i data-lucide="lightbulb" class="w-6 h-6 inline-block mr-2 text-yellow-400"></i>
+                        学习建议
+                    </h4>
+                    <div id="ai-suggestions" class="text-cyan-100 space-y-3">
+                        <p>根据你的测试结果，系统为你提供以下学习建议：</p>
+                        <ul class="list-disc pl-6 space-y-2">
+                            <li id="suggestion-1">建议重点复习长方体表面积的计算公式和应用</li>
+                            <li id="suggestion-2">加强圆柱体体积计算的练习，特别是涉及半径和直径的转换</li>
+                            <li id="suggestion-3">多做一些体积比例关系的应用题，加深对正比例和反比例的理解</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-6">
+                <button id="review-btn" class="py-4 px-8 btn-secondary rounded-lg font-semibold text-xl flex items-center gap-3">
+                    <i data-lucide="book-open" class="w-6 h-6"></i>
+                    查看错题本
+                </button>
+                <button id="back-to-modules-btn" class="py-4 px-8 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg font-semibold text-xl text-white hover:from-purple-600 hover:to-pink-600 transition-all duration-300 transform hover:-translate-y-1 flex items-center gap-3">
+                    <i data-lucide="grid" class="w-6 h-6"></i>
+                    返回模块选择
+                </button>
+                <button id="restart-btn" class="py-4 px-8 btn-primary rounded-lg font-semibold text-xl flex items-center gap-3">
+                    <i data-lucide="refresh-cw" class="w-6 h-6"></i>
+                    重新挑战
+                </button>
+                <button id="share-data-btn" class="py-4 px-8 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-lg font-semibold text-xl text-white hover:from-emerald-600 hover:to-teal-600 transition-all duration-300 transform hover:-translate-y-1 flex items-center gap-3">
+                    <i data-lucide="send" class="w-6 h-6"></i>
+                    交给老师
+                </button>
+            </div>
+        </div>
+        
+        <!-- 错题本页面 -->
+        <div id="error-book-screen" class="hidden animate-fade-in relative z-10">
+            <div class="flex justify-between items-center mb-12">
+                <h2 class="text-4xl font-bold tech-font text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">
+                    <i data-lucide="book-open" class="w-10 h-10 inline-block mr-4 text-cyan-400"></i>
+                    错题本
+                </h2>
+                <button id="back-to-result-btn" class="py-3 px-8 btn-secondary rounded-lg font-semibold flex items-center gap-3">
+                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                    返回结果
+                </button>
+            </div>
+
+            <div id="error-list" class="space-y-6">
+                <!-- 错题列表将在这里动态生成 -->
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const questions = [
+            // 模块一：正方体、长方体和圆柱体的表面积与体积
+            {
+                id: "1-1",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 1,
+                title: "长方体表面积计算",
+                content: "一个长方体长5cm、宽4cm、高3cm，它的表面积是（ ）cm²。",
+                type: "multiple-choice",
+                options: ["A. 60", "B. 94", "C. 120", "D. 64"],
+                answer: "B",
+                explanation: "长方体表面积公式：S = 2(ab + ac + bc)。代入数值：2×(5×4 + 5×3 + 4×3) = 2×(20 + 15 + 12) = 2×47 = 94 cm²。",
+                knowledgePoint: "长方体表面积公式（S=2(ab+ac+bc)）",
+                category: "立体图形表面积"
+            },
+            {
+                id: "1-2",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 2,
+                title: "圆柱体表面积计算",
+                content: "计算一个圆柱体的表面积（单位：cm）：底面直径6cm，高8cm。（π取3.14）",
+                type: "calculation",
+                answer: ["207.24"],
+                explanation: "圆柱体表面积 = 侧面积 + 2×底面积。侧面积 = πdh = 3.14×6×8 = 150.72 cm²。底面积 = πr² = 3.14×(6÷2)² = 28.26 cm²。总表面积 = 150.72 + 2×28.26 = 207.24 cm²。",
+                knowledgePoint: "圆柱体表面积公式（S=2πr²+2πrh）",
+                category: "立体图形表面积"
+            },
+            {
+                id: "1-3",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 3,
+                title: "正方体表面积计算",
+                content: "一个正方体的表面积是54cm²，它的棱长是多少cm？",
+                type: "multiple-choice",
+                options: ["A. 3", "B. 6", "C. 9", "D. 12"],
+                answer: "A",
+                explanation: "正方体表面积公式：S = 6a²。已知S=54，所以a²=54÷6=9，a=3 cm。",
+                knowledgePoint: "正方体表面积公式（S=6a²）",
+                category: "正方体计算"
+            },
+            {
+                id: "1-4",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 4,
+                title: "长方体应用题",
+                content: "一个无盖的长方体玻璃鱼缸，长8dm、宽4dm、高5dm，制作这个鱼缸至少需要多少平方分米的玻璃？",
+                type: "calculation",
+                answer: ["152"],
+                explanation: "无盖长方体表面积 = 长×宽 + 2×长×高 + 2×宽×高 = 8×4 + 2×8×5 + 2×4×5 = 32 + 80 + 40 = 152 dm²。",
+                knowledgePoint: "无盖长方体表面积计算（少算一个底面）",
+                category: "立体图形表面积"
+            },
+            {
+                id: "1-5",
+                module: 1,
+                moduleName: "立体图形表面积",
+                questionNumber: 5,
+                title: "长方体表面积变化",
+                content: "一个长方体的长、宽、高都扩大到原来的2倍，它的表面积扩大到原来的（ ）倍。",
+                type: "multiple-choice",
+                options: ["A. 2", "B. 4", "C. 6", "D. 8"],
+                answer: "B",
+                explanation: "表面积与长度的平方成正比，所以扩大到原来的2²=4倍。",
+                knowledgePoint: "立体图形表面积的比例关系",
+                category: "立体图形表面积"
+            },
+            // 模块2：立体图形体积
+            {
+                id: "2-1",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 1,
+                title: "圆柱体体积计算",
+                content: "一个圆柱体底面半径2dm，高5dm，它的体积是（ ）dm³。（π取3.14）",
+                type: "multiple-choice",
+                options: ["A. 62.8", "B. 31.4", "C. 125.6", "D. 78.5"],
+                answer: "A",
+                explanation: "圆柱体体积公式：V = πr²h。代入数值：3.14×2²×5 = 3.14×4×5 = 62.8 dm³。",
+                knowledgePoint: "圆柱体体积公式（V=πr²h）",
+                category: "立体图形体积"
+            },
+            {
+                id: "4-2",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 2,
+                title: "正方体体积计算",
+                content: "一个正方体棱长总和是48cm，它的体积是多少cm³？",
+                type: "calculation",
+                answer: ["64"],
+                explanation: "正方体有12条棱，棱长 = 48÷12 = 4 cm。体积 = 棱长³ = 4³ = 64 cm³。",
+                knowledgePoint: "正方体体积公式（V=a³）",
+                category: "正方体计算"
+            },
+            {
+                id: "4-3",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 3,
+                title: "长方体体积计算",
+                content: "一个长方体长6cm、宽4cm、高3cm，它的体积是多少cm³？",
+                type: "calculation",
+                answer: ["72"],
+                explanation: "长方体体积公式：V = abh。代入数值：6×4×3 = 72 cm³。",
+                knowledgePoint: "长方体体积公式（V=abh）",
+                category: "立体图形体积"
+            },
+            {
+                id: "4-4",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 4,
+                title: "鱼缸容积计算",
+                content: "一个长方体玻璃鱼缸，长8dm、宽4dm、高5dm，这个鱼缸最多能装多少升水？（玻璃厚度忽略不计）",
+                type: "calculation",
+                answer: ["160"],
+                explanation: "体积 = 长×宽×高 = 8×4×5 = 160 dm³ = 160 升。",
+                knowledgePoint: "体积与容积换算",
+                category: "立体图形体积"
+            },
+            {
+                id: "4-5",
+                module: 2,
+                moduleName: "立体图形体积",
+                questionNumber: 5,
+                title: "体积单位换算",
+                content: "3.05m³ = ______dm³ = ______L",
+                type: "fill-blank",
+                answer: ["3050", "3050"],
+                explanation: "1m³ = 1000dm³ = 1000L，所以3.05m³ = 3050dm³ = 3050L。",
+                knowledgePoint: "体积单位换算",
+                category: "立体图形体积"
+            },
+            // 模块三：立体图形体积与底面积、高的比例关系
+            {
+                id: "3-1",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 1,
+                title: "体积与底面积的正比关系",
+                content: "两个圆柱体，高保持不变，第一个圆柱体的底面积是第二个的2倍，那么第一个圆柱体的体积是第二个的（ ）倍。",
+                type: "multiple-choice",
+                options: ["A. 2", "B. 4", "C. 1/2", "D. 无法确定"],
+                answer: "A",
+                explanation: "圆柱体体积公式：V = Sh。当h不变时，V与S成正比。第一个的S是第二个的2倍，所以V也是2倍。",
+                knowledgePoint: "高不变时，圆柱体体积与底面积成正比",
+                category: "体积比例"
+            },
+            {
+                id: "4-2",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 2,
+                title: "体积与底面积的反比关系",
+                content: "一个圆柱体，体积保持不变，底面积扩大到原来的3倍，它的高会（ ）。",
+                type: "multiple-choice",
+                options: ["A. 扩大到原来的3倍", "B. 缩小到原来的1/3", "C. 不变", "D. 扩大到原来的9倍"],
+                answer: "B",
+                explanation: "圆柱体体积公式：V = Sh。当V不变时，S与h成反比。S扩大3倍，h就缩小到原来的1/3。",
+                knowledgePoint: "体积不变时，圆柱体底面积与高成反比",
+                category: "体积比例"
+            },
+            {
+                id: "4-3",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 3,
+                title: "长方体体积的变化",
+                content: "一个长方体，底面积是12cm²，高是5cm，体积是______cm³；如果底面积不变，高扩大到原来的2倍，体积变成______cm³；如果高不变，底面积缩小到原来的1/3，体积变成______cm³。",
+                type: "fill-blank",
+                answer: ["60", "120", "20"],
+                explanation: "原体积 = 12×5 = 60 cm³。底面积不变，高扩大2倍，体积 = 12×(5×2) = 120 cm³。高不变，底面积缩小到1/3，体积 = (12÷3)×5 = 20 cm³。",
+                knowledgePoint: "长方体体积公式、体积与底面积/高的正比关系",
+                category: "体积比例"
+            },
+            {
+                id: "4-4",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 4,
+                title: "正比例、反比例的判断",
+                content: "两种相关联的量，只要比值一定，就成正比例；只要乘积一定，就成反比例。（ ）",
+                type: "true-false",
+                options: ["√", "×"],
+                answer: "√",
+                explanation: "这是正比例和反比例的定义。两种相关联的量，一种量变化，另一种量也随着变化，如果这两种量中相对应的两个数的比值一定，这两种量就叫做成正比例的量；如果这两种量中相对应的两个数的乘积一定，这两种量就叫做成反比例的量。",
+                knowledgePoint: "正比例、反比例的定义，结合立体图形体积关系理解",
+                category: "正比例反比例"
+            },
+            {
+                id: "4-5",
+                module: 3,
+                moduleName: "体积比例关系",
+                questionNumber: 5,
+                title: "圆柱体应用题",
+                content: "一个圆柱体水桶，底面积是20dm²，高是6dm，能装水多少升？如果把这个水桶的底面积扩大到原来的1.5倍，高不变，现在能装水多少升？现在的容积是原来的几倍？",
+                type: "application",
+                answer: ["120", "180", "1.5"],
+                explanation: "原来的容积 = 体积 = 20×6 = 120 dm³ = 120 升。现在的底面积 = 20×1.5 = 30 dm²，现在的容积 = 30×6 = 180 升。倍数 = 180÷120 = 1.5 倍（或直接根据底面积扩大1.5倍，高不变，体积也扩大1.5倍）。",
+                knowledgePoint: "圆柱体体积（容积）计算、高不变时体积与底面积的正比关系应用",
+                category: "体积比例"
+            },
+            // 模块三：周长相同的正方形、长方形、圆形的面积比较
+            {
+                id: "3-1",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 1,
+                title: "周长相同的图形面积比较",
+                content: "一个长方形、一个正方形和一个圆形，它们的周长都是31.4cm，面积最大的是（ ）。",
+                type: "multiple-choice",
+                options: ["A. 长方形", "B. 正方形", "C. 圆形", "D. 一样大"],
+                answer: "C",
+                explanation: "周长相同的平面图形中，圆的面积最大，其次是正方形，最后是长方形。",
+                knowledgePoint: "周长相同的平面图形，面积大小关系",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-2",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 2,
+                title: "正方形和圆形的面积差",
+                content: "用一根长25.12cm的铁丝，分别围成一个正方形和一个圆形，它们的面积相差（ ）cm²。（π取3.14）",
+                type: "multiple-choice",
+                options: ["A. 10.8", "B. 12.56", "C. 14.2", "D. 16.8"],
+                answer: "A",
+                explanation: "正方形边长 = 25.12÷4 = 6.28 cm，面积 = 6.28×6.28 = 39.4384 cm²。圆形半径 = 25.12÷3.14÷2 = 4 cm，面积 = 3.14×4² = 50.24 cm²。面积差 = 50.24 - 39.4384 = 10.8016 ≈ 10.8 cm²。",
+                knowledgePoint: "正方形、圆形的周长与面积计算，周长相同下的面积比较",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-3",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 3,
+                title: "长方形和正方形的面积比较",
+                content: "一个长方形和一个正方形的周长都是20cm，长方形的长是6cm，宽是______cm，面积是______cm²；正方形的面积是______cm²，______的面积更大。",
+                type: "fill-blank",
+                answer: ["4", "24", "25", "正方形"],
+                explanation: "长方形的宽 = (20÷2) - 6 = 4 cm，面积 = 6×4 = 24 cm²。正方形的边长 = 20÷4 = 5 cm，面积 = 5×5 = 25 cm²。25 > 24，所以正方形面积更大。",
+                knowledgePoint: "长方形、正方形的周长与面积计算，周长相同下的面积比较",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-4",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 4,
+                title: "圆形和正方形的面积计算",
+                content: "一个圆形花坛，周长是62.8m，这个花坛的面积是多少平方米？如果用同样长的篱笆围成一个正方形花坛，正方形花坛的面积是多少平方米？（π取3.14）",
+                type: "calculation",
+                answer: ["314", "246.49"],
+                explanation: "圆形半径 = 62.8÷3.14÷2 = 10 m，面积 = 3.14×10² = 314 m²。正方形边长 = 62.8÷4 = 15.7 m，面积 = 15.7×15.7 = 246.49 m²。",
+                knowledgePoint: "圆形、正方形的周长与面积计算，周长相同下的面积比较",
+                category: "平面图形比较"
+            },
+            {
+                id: "4-5",
+                module: 3,
+                moduleName: "周长相同的正方形、长方形、圆形的面积比较",
+                questionNumber: 5,
+                title: "实际应用",
+                content: "王大爷用一根长47.1m的篱笆围一块菜地，围成什么形状的菜地面积最大？最大面积是多少平方米？（π取3.14）",
+                type: "application",
+                answer: ["圆形", "176.625"],
+                explanation: "周长相同的情况下，圆形的面积最大。圆形半径 = 47.1÷3.14÷2 = 7.5 m，面积 = 3.14×7.5² = 176.625 m²。",
+                knowledgePoint: "周长相同的平面图形面积大小关系的实际应用",
+                category: "平面图形比较"
+            }
+        ];
+
+
+        /* ===== 学习数据采集（学生端 → 教师端） =====
+           写入本机共享库 geo_learning_db_v1：班级/学生档案、每次作答、每次练习。
+           教师端 index_教师.html 同源打开可自动读取；也支持数据码 / JSON 文件导入。 */
+        // 题库内部用唯一 uid（原题库存在重复 id，会影响跨端统计）
+        questions.forEach(function (q, i) { if (!q.uid) q.uid = 'q' + (i + 1); });
+
+        const GEO_DB_KEY = 'geo_learning_db_v1';
+        const GEO_CLASS_KEY = 'geo_student_class_v1';
+        const GEO_DB_VERSION = 1;
+        let geoMemoryDb = null;
+
+        /* ===== 云端提交配置（QuickForm） =====
+           1) 打开 https://quickform.cn 注册并创建一个数据任务
+           2) 复制接口地址，如 https://quickform.cn/api/abc1234567
+           3) 把下面的 API_ID 换成 abc1234567
+           学生点「交给老师 → 提交到教师端」后，数据会存到云端，老师打开教师端即可拉取。 */
+        const QF_API_ID = 'cnnc8qludc';
+        const QF_API = 'https://quickform.cn/api/' + QF_API_ID;
+        const QF_AUTO_SUBMIT = false;   // 改成 true：每次练习结束自动提交，无需学生手动点
+
+        function geoNow() { return new Date().toISOString(); }
+
+        function geoHash(text) {
+            var h = 2166136261;
+            for (var i = 0; i < text.length; i++) {
+                h ^= text.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return 's' + (h >>> 0).toString(36);
+        }
+
+        function geoEmptyDb() {
+            return { version: GEO_DB_VERSION, updatedAt: geoNow(), students: {}, sessions: [], attempts: [] };
+        }
+
+        function loadGeoDb() {
+            if (geoMemoryDb) return geoMemoryDb;
+            try {
+                var raw = localStorage.getItem(GEO_DB_KEY);
+                if (raw) {
+                    var db = JSON.parse(raw);
+                    if (db && db.version === GEO_DB_VERSION && db.students && Array.isArray(db.attempts)) {
+                        geoMemoryDb = db;
+                        return geoMemoryDb;
+                    }
+                }
+            } catch (e) { /* 隐私模式 / 禁用存储 */ }
+            geoMemoryDb = geoEmptyDb();
+            return geoMemoryDb;
+        }
+
+        function saveGeoDb(db) {
+            db.updatedAt = geoNow();
+            geoMemoryDb = db;
+            try {
+                localStorage.setItem(GEO_DB_KEY, JSON.stringify(db));
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function geoStudentId(name, className) {
+            return geoHash((className || '未分班') + '|' + (name || '匿名'));
+        }
+
+        function ensureGeoStudent(db, name, className) {
+            var sid = geoStudentId(name, className);
+            var stu = db.students[sid];
+            var t = geoNow();
+            if (!stu) {
+                stu = { id: sid, name: name || '匿名', className: className || '未分班', firstSeen: t, lastSeen: t, sessionCount: 0, attemptCount: 0, correctCount: 0 };
+                db.students[sid] = stu;
+            }
+            stu.lastSeen = t;
+            stu.name = name || stu.name;
+            stu.className = className || stu.className;
+            return stu;
+        }
+
+        function recordGeoAttempt(question, isCorrect, userAnswer, seconds, ts) {
+            try {
+                var db = loadGeoDb();
+                var stu = ensureGeoStudent(db, studentName, studentClass);
+                stu.attemptCount++;
+                if (isCorrect) stu.correctCount++;
+                db.attempts.push({
+                    id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    sid: stu.id, name: stu.name, className: stu.className,
+                    qid: question.uid || question.id, originId: question.id, title: question.title, module: question.module,
+                    category: question.category || question.moduleName || '',
+                    knowledgePoint: question.knowledgePoint || '',
+                    type: question.type,
+                    correct: !!isCorrect,
+                    userAnswer: userAnswer,
+                    correctAnswer: question.answer,
+                    seconds: Math.round((seconds || 0) * 10) / 10,
+                    ts: ts || geoNow()
+                });
+                // 只保留最近 20000 条，避免本地存储无限增长
+                if (db.attempts.length > 20000) db.attempts = db.attempts.slice(-20000);
+                saveGeoDb(db);
+            } catch (e) { /* 任何异常都不应影响答题 */ }
+        }
+
+        function recordGeoSession(info) {
+            try {
+                var db = loadGeoDb();
+                var stu = ensureGeoStudent(db, studentName, studentClass);
+                stu.sessionCount++;
+                db.sessions.push({
+                    id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    sid: stu.id, name: stu.name, className: stu.className,
+                    source: info.source || 'module',
+                    module: info.module,
+                    moduleName: info.moduleName || '',
+                    score: info.score, total: info.total,
+                    accuracy: info.total ? Math.round(info.score / info.total * 100) : 0,
+                    durationSec: info.durationSec,
+                    startedAt: info.startedAt, endedAt: info.endedAt
+                });
+                if (db.sessions.length > 5000) db.sessions = db.sessions.slice(-5000);
+                saveGeoDb(db);
+                if (typeof QF_AUTO_SUBMIT !== 'undefined' && QF_AUTO_SUBMIT) {
+                    setTimeout(function () { qfSubmitToCloud(); }, 0);
+                }
+                return true;
+            } catch (e) { return false; }
+        }
+
+        /* 数据码：GEO1 + base64(JSON)，便于微信/复制粘贴传递 */
+        function geoB64Encode(str) {
+            var bytes = new TextEncoder().encode(str);
+            var bin = '';
+            for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            return btoa(bin);
+        }
+
+        function geoB64Decode(b64) {
+            var bin = atob(b64);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return new TextDecoder().decode(bytes);
+        }
+
+        function buildGeoShareCode() {
+            var db = loadGeoDb();
+            // 只带出该学生自己的记录，减少数据量也保护同学隐私
+            var sid = geoStudentId(studentName, studentClass);
+            var payload = {
+                version: GEO_DB_VERSION,
+                exportedAt: geoNow(),
+                students: {}, sessions: [], attempts: []
+            };
+            if (db.students[sid]) payload.students[sid] = db.students[sid];
+            payload.sessions = db.sessions.filter(function (x) { return x.sid === sid; });
+            payload.attempts = db.attempts.filter(function (x) { return x.sid === sid; });
+            return 'GEO1' + geoB64Encode(JSON.stringify(payload));
+        }
+
+        /* 把数据码提交到 QuickForm 云端，供教师端实时拉取 */
+        async function qfSubmitToCloud() {
+            if (!QF_API_ID || QF_API_ID === 'API_ID') {
+                return { ok: false, msg: '尚未配置云端接口（请把 QF_API_ID 换成你的任务 ID）' };
+            }
+            try {
+                const code = buildGeoShareCode();
+                const payload = JSON.parse(geoB64Decode(code.slice(4)));
+                const students = Object.keys(payload.students).map(k => payload.students[k]);
+                const stu = students[0] || {};
+                // QuickForm 单字段值上限约 500 字符，长数据码必须切片提交
+                const SEG = 400;
+                const parts = [];
+                for (let i = 0; i < code.length; i += SEG) parts.push(code.slice(i, i + SEG));
+                const body = {
+                    姓名: stu.name || studentName || '匿名',
+                    班级: stu.className || studentClass || '未分班',
+                    学生ID: stu.id || '',
+                    练习次数: payload.sessions.length,
+                    作答数: payload.attempts.length,
+                    数据码段数: parts.length,
+                    提交时间: geoNow()
+                };
+                for (let i = 0; i < parts.length; i++) body['数据码段' + i] = parts[i];
+                const res = await fetch(QF_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return { ok: true, msg: '已提交到云端，老师打开教师端即可看到。' };
+            } catch (e) {
+                return { ok: false, msg: '提交失败：' + (e && e.message ? e.message : e) };
+            }
+        }
+
+        let currentQuestionIndex = 0;
+        let userAnswers = [];
+        let userScore = 0;
+        let startTime;
+        let endTime;
+        let studentName = "";
+        let studentClass = "";
+        let practiceSource = "module";
+        let questionStartTime = 0;
+        let selectedModule = null;
+        let moduleQuestions = [];
+        let knowledgeStats = {
+            "立体图形表面积": { total: 0, correct: 0 },
+            "立体图形体积": { total: 0, correct: 0 },
+            "正方体计算": { total: 0, correct: 0 },
+            "体积比例": { total: 0, correct: 0 },
+            "平面图形比较": { total: 0, correct: 0 },
+            "正比例反比例": { total: 0, correct: 0 }
+        };
+
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const testScreen = document.getElementById('test-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const errorBookScreen = document.getElementById('error-book-screen');
+        const moduleSelectScreen = document.getElementById('module-select-screen');
+
+        const startBtn = document.getElementById('start-btn');
+        const submitBtn = document.getElementById('submit-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const reviewBtn = document.getElementById('review-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const backToResultBtn = document.getElementById('back-to-result-btn');
+        const backToWelcomeBtn = document.getElementById('back-to-welcome-btn');
+        const backToModulesBtn = document.getElementById('back-to-modules-btn');
+
+        // 初始化星空背景
+        function createStars() {
+            const starsContainer = document.getElementById('stars-container');
+            const starCount = 150;
+
+            for (let i = 0; i < starCount; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.width = star.style.height = Math.random() * 3 + 1 + 'px';
+                star.style.animationDelay = Math.random() * 3 + 's';
+                starsContainer.appendChild(star);
+            }
+        }
+
+        // 开始按钮事件
+        startBtn.addEventListener('click', () => {
+            studentName = document.getElementById('student-name').value.trim();
+            if (studentName === '') {
+                alert('请输入你的姓名！');
+                return;
+            }
+
+            // 班级：选填，记住上次填写，方便教师端分班统计
+            studentClass = (document.getElementById('student-class').value || '').trim();
+            try {
+                if (studentClass) localStorage.setItem(GEO_CLASS_KEY, studentClass);
+            } catch (e) { /* 忽略 */ }
+            if (!studentClass) {
+                try { studentClass = localStorage.getItem(GEO_CLASS_KEY) || ''; } catch (e) { studentClass = ''; }
+            }
+            if (!studentClass) studentClass = '未分班';
+            document.getElementById('module-select-name').textContent = studentName;
+            document.getElementById('display-name').textContent = studentName;
+            document.getElementById('result-name').textContent = studentName;
+            
+            // 初始化知识点统计
+            resetKnowledgeStats();
+            
+            welcomeScreen.classList.add('hidden');
+            moduleSelectScreen.classList.remove('hidden');
+            
+            // 更新学习分析面板
+            updateLearningAnalysis();
+        });
+
+        // 重置知识点统计
+        function resetKnowledgeStats() {
+            Object.keys(knowledgeStats).forEach(key => {
+                knowledgeStats[key] = { total: 0, correct: 0 };
+            });
+        }
+
+        // 更新学习分析面板
+        function updateLearningAnalysis() {
+            const categories = ["立体图形表面积", "立体图形体积", "体积比例", "平面图形比较"];
+            const elements = ["surface-area", "volume", "ratio", "plane-area"];
+            
+            categories.forEach((category, index) => {
+                const element = elements[index];
+                const stats = knowledgeStats[category] || { total: 0, correct: 0 };
+                const mastery = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
+                
+                const masteryEl = document.getElementById(`${element}-mastery`);
+                const progressEl = document.getElementById(`${element}-progress`);
+                if (masteryEl) masteryEl.textContent = `${mastery}%`;
+                if (progressEl) progressEl.style.width = `${mastery}%`;
+            });
+            
+            // 更新薄弱知识点
+            updateWeakPoints();
+        }
+
+        // 更新薄弱知识点
+        function updateWeakPoints() {
+            const weakPointsContainer = document.getElementById('weak-points');
+            const weakPoints = [];
+            
+            Object.keys(knowledgeStats).forEach(category => {
+                const stats = knowledgeStats[category];
+                if (stats.total > 0) {
+                    const mastery = (stats.correct / stats.total) * 100;
+                    if (mastery < 60) {
+                        weakPoints.push({
+                            category: category,
+                            mastery: mastery
+                        });
+                    }
+                }
+            });
+            
+            if (weakPoints.length === 0) {
+                weakPointsContainer.innerHTML = '<p class="text-green-400">太棒了！目前没有明显的薄弱知识点</p>';
+            } else {
+                weakPoints.sort((a, b) => a.mastery - b.mastery);
+                weakPointsContainer.innerHTML = `
+                    <div class="space-y-3">
+                        ${weakPoints.map(point => `
+                            <div class="flex items-center justify-between">
+                                <span class="text-cyan-200">${point.category}</span>
+                                <span class="text-yellow-400 font-medium">${Math.round(point.mastery)}%</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+        }
+
+        // 模块选择按钮事件
+        document.querySelectorAll('.start-module-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                selectedModule = parseInt(e.currentTarget.dataset.module, 10);
+                practiceSource = 'module';
+                moduleQuestions = questions.filter(q => q.module === selectedModule);
+                userAnswers = new Array(moduleQuestions.length).fill(null);
+                userScore = 0;
+                currentQuestionIndex = 0;
+                
+                document.getElementById('current-module').textContent = selectedModule;
+                document.getElementById('current-score').textContent = '0';
+                
+                moduleSelectScreen.classList.add('hidden');
+                testScreen.classList.remove('hidden');
+                startTime = new Date();
+                loadQuestion(0);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
+
+        // 返回上一层：从练习/测试页回到模块选择页
+        document.querySelectorAll('.exit-practice-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                testScreen.classList.add('hidden');
+                moduleSelectScreen.classList.remove('hidden');
+                currentQuestionIndex = 0;
+                userAnswers = [];
+                userScore = 0;
+                document.getElementById('current-score').textContent = '0';
+                document.getElementById('progress-value').style.width = '0%';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
+
+        // 知识点专项练习事件
+        document.querySelectorAll('.knowledge-point').forEach(point => {
+            point.addEventListener('click', (e) => {
+                const knowledge = e.currentTarget.dataset.knowledge;
+                let relatedQuestions = [];
+                
+                // 根据知识点匹配相关题目
+                switch(knowledge) {
+                    case '长方体表面积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('长方体表面积') || 
+                            q.category === '立体图形表面积' ||
+                            q.title.includes('长方体表面积') ||
+                            q.title.includes('长方体')
+                        );
+                        break;
+                    case '圆柱体体积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('圆柱体体积') || 
+                            q.category === '立体图形体积' ||
+                            q.title.includes('圆柱体体积') ||
+                            q.title.includes('圆柱体')
+                        );
+                        break;
+                    case '正方体计算':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('正方体') || 
+                            q.title.includes('正方体') ||
+                            q.category === '正方体计算'
+                        );
+                        break;
+                    case '体积比例':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('比例') || 
+                            q.category === '体积比例' ||
+                            q.title.includes('比例')
+                        );
+                        break;
+                    case '平面图形比较':
+                        relatedQuestions = questions.filter(q => 
+                            q.category === '平面图形比较' ||
+                            q.title.includes('比较') ||
+                            q.content.includes('周长') ||
+                            q.content.includes('面积')
+                        );
+                        break;
+                    case '正比例反比例':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('正比例') || 
+                            q.knowledgePoint.includes('反比例') ||
+                            q.title.includes('正比例') ||
+                            q.title.includes('反比例') ||
+                            q.content.includes('正比例') ||
+                            q.content.includes('反比例')
+                        );
+                        break;
+                    case '长方体体积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('长方体体积') || 
+                            q.category === '立体图形体积' ||
+                            q.title.includes('长方体体积') ||
+                            q.content.includes('长方体体积')
+                        );
+                        break;
+                    case '圆柱体表面积':
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes('圆柱体表面积') || 
+                            q.category === '立体图形表面积' ||
+                            q.title.includes('圆柱体表面积') ||
+                            q.title.includes('圆柱体')
+                        );
+                        break;
+                    default:
+                        // 如果没有精确匹配，使用模糊匹配
+                        relatedQuestions = questions.filter(q => 
+                            q.knowledgePoint.includes(knowledge) || 
+                            q.title.includes(knowledge) ||
+                            q.content.includes(knowledge) ||
+                            q.category.includes(knowledge)
+                        );
+                }
+                
+                // 如果还是没有找到相关题目，从所有题目中随机选择
+                if (relatedQuestions.length === 0) {
+                    // 为每个知识点创建专属题目
+                    const customQuestions = createCustomQuestions(knowledge);
+                    relatedQuestions = customQuestions;
+                }
+                
+                // 随机选择3道相关题目
+                const practiceQuestions = relatedQuestions
+                    .sort(() => Math.random() - 0.5)
+                    .slice(0, Math.min(3, relatedQuestions.length));
+                
+                selectedModule = 0; // 专项练习模块
+                practiceSource = 'knowledge:' + knowledge;
+                moduleQuestions = practiceQuestions;
+                userAnswers = new Array(moduleQuestions.length).fill(null);
+                userScore = 0;
+                currentQuestionIndex = 0;
+                
+                document.getElementById('current-module').textContent = `${knowledge}专项练习`;
+                document.getElementById('current-score').textContent = '0';
+                
+                moduleSelectScreen.classList.add('hidden');
+                testScreen.classList.remove('hidden');
+                startTime = new Date();
+                loadQuestion(0);
+            });
+        });
+
+        // 创建自定义题目函数
+        function createCustomQuestions(knowledge) {
+            const customQuestions = [];
+            
+            switch(knowledge) {
+                case '长方体表面积':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "长方体表面积计算练习",
+                        content: "一个长方体长6cm、宽5cm、高4cm，它的表面积是多少cm²？",
+                        type: "calculation",
+                        answer: ["148"],
+                        explanation: "长方体表面积公式：S = 2(ab + ac + bc)。代入数值：2×(6×5 + 6×4 + 5×4) = 2×(30 + 24 + 20) = 2×74 = 148 cm²。",
+                        knowledgePoint: "长方体表面积公式应用",
+                        category: "立体图形表面积"
+                    });
+                    break;
+                case '圆柱体体积':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "圆柱体体积计算练习",
+                        content: "一个圆柱体底面半径3cm，高6cm，它的体积是多少cm³？（π取3.14）",
+                        type: "calculation",
+                        answer: ["169.56"],
+                        explanation: "圆柱体体积公式：V = πr²h。代入数值：3.14×3²×6 = 3.14×9×6 = 169.56 cm³。",
+                        knowledgePoint: "圆柱体体积公式应用",
+                        category: "立体图形体积"
+                    });
+                    break;
+                case '正方体计算':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "正方体体积计算",
+                        content: "一个正方体棱长5cm，它的体积是多少cm³？",
+                        type: "calculation",
+                        answer: ["125"],
+                        explanation: "正方体体积公式：V = a³。代入数值：5³ = 125 cm³。",
+                        knowledgePoint: "正方体体积公式",
+                        category: "正方体计算"
+                    });
+                    break;
+                case '体积比例':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "体积比例关系练习",
+                        content: "两个长方体，底面积相同，第一个的高是第二个的2倍，那么第一个的体积是第二个的（ ）倍。",
+                        type: "multiple-choice",
+                        options: ["A. 2", "B. 4", "C. 1/2", "D. 无法确定"],
+                        answer: "A",
+                        explanation: "长方体体积公式：V = Sh。当S相同时，V与h成正比。第一个的h是第二个的2倍，所以V也是2倍。",
+                        knowledgePoint: "底面积不变时，体积与高成正比",
+                        category: "体积比例"
+                    });
+                    break;
+                case '平面图形比较':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "周长相同的图形面积比较",
+                        content: "周长都是16cm的正方形和长方形（长5cm，宽3cm），哪个面积更大？",
+                        type: "multiple-choice",
+                        options: ["A. 正方形", "B. 长方形", "C. 一样大", "D. 无法比较"],
+                        answer: "A",
+                        explanation: "正方形边长：16÷4 = 4cm，面积 = 4×4 = 16cm²。长方形面积 = 5×3 = 15cm²。所以正方形面积更大。",
+                        knowledgePoint: "周长相同的情况下，正方形面积比长方形大",
+                        category: "平面图形比较"
+                    });
+                    break;
+                case '正比例反比例':
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "正比例关系判断",
+                        content: "当速度保持不变时，路程与时间的关系是（ ）。",
+                        type: "multiple-choice",
+                        options: ["A. 正比例", "B. 反比例", "C. 不成比例", "D. 无法确定"],
+                        answer: "A",
+                        explanation: "路程 = 速度×时间。当速度不变时，路程与时间成正比。",
+                        knowledgePoint: "正比例关系的判断",
+                        category: "正比例反比例"
+                    });
+                    break;
+                default:
+                    // 默认创建通用题目
+                    customQuestions.push({
+                        id: `custom-${Date.now()}-1`,
+                        module: 0,
+                        moduleName: `${knowledge}专项练习`,
+                        questionNumber: 1,
+                        title: "数学知识应用",
+                        content: "数学在我们的生活中非常重要，你能说出一个数学在日常生活中的应用例子吗？",
+                        type: "fill-blank",
+                        answer: ["购物计算", "时间安排", "测量距离", "面积计算"],
+                        explanation: "数学在生活中有很多应用，比如购物时计算价格、安排时间、测量面积等。",
+                        knowledgePoint: "数学在生活中的应用",
+                        category: "综合应用"
+                    });
+            }
+            
+            return customQuestions;
+        }
+
+        backToWelcomeBtn.addEventListener('click', () => {
+            moduleSelectScreen.classList.add('hidden');
+            welcomeScreen.classList.remove('hidden');
+        });
+
+        backToModulesBtn.addEventListener('click', () => {
+            resultScreen.classList.add('hidden');
+            moduleSelectScreen.classList.remove('hidden');
+            updateLearningAnalysis();
+        });
+
+        // 加载题目
+        function loadQuestion(index) {
+            const question = moduleQuestions[index];
+            questionStartTime = Date.now();
+            document.getElementById('current-question').textContent = index + 1;
+            document.getElementById('question-title').textContent = question.title;
+            document.getElementById('question-content').textContent = question.content;
+            
+            const answerOptionsContainer = document.getElementById('answer-options');
+            answerOptionsContainer.innerHTML = '';
+
+            if (question.type === 'multiple-choice') {
+                question.options.forEach(option => {
+                    const optionDiv = document.createElement('div');
+                    optionDiv.className = 'flex items-center p-4 border border-cyan-900/30 rounded-lg hover:bg-cyan-900/20 transition-all duration-300 cursor-pointer';
+                    optionDiv.innerHTML = `
+                        <input type="radio" id="option-${option}" name="answer" value="${option.charAt(0)}" class="w-5 h-5 text-indigo-600">
+                        <label for="option-${option}" class="ml-3 text-lg text-cyan-100 cursor-pointer">${option}</label>
+                    `;
+                    answerOptionsContainer.appendChild(optionDiv);
+                });
+            } else if (question.type === 'true-false') {
+                question.options.forEach(option => {
+                    const optionDiv = document.createElement('div');
+                    optionDiv.className = 'flex items-center p-4 border border-cyan-900/30 rounded-lg hover:bg-cyan-900/20 transition-all duration-300 cursor-pointer';
+                    const displayText = option === '√' ? '<span class="text-green-500 text-xl">✓</span>' : '<span class="text-red-500 text-xl">✗</span>';
+                    optionDiv.innerHTML = `
+                        <input type="radio" id="option-${option}" name="answer" value="${option}" class="w-5 h-5 text-indigo-600">
+                        <label for="option-${option}" class="ml-3 text-lg text-cyan-100 cursor-pointer">${displayText}</label>
+                    `;
+                    answerOptionsContainer.appendChild(optionDiv);
+                });
+            } else if (question.type === 'fill-blank') {
+                for (let i = 0; i < question.answer.length; i++) {
+                    const inputDiv = document.createElement('div');
+                    inputDiv.className = 'mb-4';
+                    inputDiv.innerHTML = `
+                        <label for="blank-${i}" class="block text-sm font-medium text-cyan-300 mb-2">答案 ${i+1}：</label>
+                        <input type="text" id="blank-${i}" name="answer[]" class="w-full px-4 py-3 border border-cyan-500/30 rounded-md bg-transparent text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400 text-lg" placeholder="请输入答案">
+                    `;
+                    answerOptionsContainer.appendChild(inputDiv);
+                }
+            } else if (question.type === 'calculation' || question.type === 'application') {
+                for (let i = 0; i < question.answer.length; i++) {
+                    const inputDiv = document.createElement('div');
+                    inputDiv.className = 'mb-4';
+                    inputDiv.innerHTML = `
+                        <label for="calc-${i}" class="block text-sm font-medium text-cyan-300 mb-2">答案 ${i+1}：</label>
+                        <input type="text" id="calc-${i}" name="answer[]" class="w-full px-4 py-3 border border-cyan-500/30 rounded-md bg-transparent text-white placeholder-cyan-300/50 focus:outline-none focus:ring-3 focus:ring-cyan-400 text-lg" placeholder="请输入计算结果">
+                    `;
+                    answerOptionsContainer.appendChild(inputDiv);
+                }
+            }
+
+            // 恢复之前的答案
+            if (userAnswers[index]) {
+                if (question.type === 'multiple-choice' || question.type === 'true-false') {
+                    const radio = document.querySelector(`input[value="${userAnswers[index]}"]`);
+                    if (radio) radio.checked = true;
+                } else {
+                    userAnswers[index].forEach((ans, i) => {
+                        const input = document.getElementById(`blank-${i}`) || document.getElementById(`calc-${i}`);
+                        if (input) input.value = ans;
+                    });
+                }
+            }
+
+            // 更新进度条
+            const progress = ((index + 1) / moduleQuestions.length) * 100;
+            document.getElementById('progress-value').style.width = `${progress}%`;
+
+            // 更新按钮状态
+            prevBtn.classList.toggle('hidden', index === 0);
+            nextBtn.classList.toggle('hidden', index === moduleQuestions.length - 1);
+            submitBtn.classList.remove('hidden');
+
+            currentQuestionIndex = index;
+        }
+
+        // 提交答案
+        submitBtn.addEventListener('click', () => {
+            submitAnswer();
+        });
+
+        // 下一题按钮
+        nextBtn.addEventListener('click', () => {
+            // 检查当前题目是否已经回答并检查对错
+            if (userAnswers[currentQuestionIndex] === null) {
+                alert('请先提交答案并检查对错后再进入下一题！');
+                return;
+            }
+            if (currentQuestionIndex < moduleQuestions.length - 1) {
+                loadQuestion(currentQuestionIndex + 1);
+            }
+        });
+
+        // 上一题按钮
+        prevBtn.addEventListener('click', () => {
+            if (currentQuestionIndex > 0) {
+                loadQuestion(currentQuestionIndex - 1);
+            }
+        });
+
+        // 提交答案
+        function submitAnswer() {
+            const question = moduleQuestions[currentQuestionIndex];
+            let userAnswer;
+
+            if (question.type === 'multiple-choice' || question.type === 'true-false') {
+                const selectedRadio = document.querySelector('input[name="answer"]:checked');
+                if (!selectedRadio) {
+                    alert('请选择一个答案！');
+                    return;
+                }
+                userAnswer = selectedRadio.value;
+                userAnswers[currentQuestionIndex] = userAnswer;
+            } else {
+                const inputs = document.querySelectorAll('input[name="answer[]"]');
+                userAnswer = Array.from(inputs).map(input => input.value.trim());
+                if (userAnswer.some(ans => ans === '')) {
+                    alert('请填写所有答案！');
+                    return;
+                }
+                userAnswers[currentQuestionIndex] = userAnswer;
+            }
+
+            // 检查答案是否正确
+            const isCorrect = checkAnswer(question, userAnswer);
+
+            // 采集：本次作答（知识点 / 对错 / 用时 / 学生答案），写本机共享库供教师端统计
+            recordGeoAttempt(question, isCorrect, userAnswer, (Date.now() - questionStartTime) / 1000);
+            
+            // 更新知识点统计
+            if (question.category) {
+                knowledgeStats[question.category].total++;
+                if (isCorrect) {
+                    knowledgeStats[question.category].correct++;
+                }
+            }
+            
+            if (isCorrect) {
+                userScore++;
+                document.getElementById('current-score').textContent = userScore;
+                showFeedback(true);
+            } else {
+                showFeedback(false, question);
+            }
+
+            // 检查是否所有题目都已回答
+            const allAnswered = userAnswers.every(ans => ans !== null);
+            
+            // 如果是最后一题且所有题目都已回答，显示结果
+            if (currentQuestionIndex === moduleQuestions.length - 1 && allAnswered) {
+                setTimeout(() => {
+                    endTime = new Date();
+                    showResult();
+                }, 2000);
+            } else if (currentQuestionIndex < moduleQuestions.length - 1) {
+                setTimeout(() => {
+                    loadQuestion(currentQuestionIndex + 1);
+                }, 1500);
+            } else {
+                // 如果是最后一题但有未回答的题目，提示用户
+                setTimeout(() => {
+                    alert('还有题目未完成，请继续完成所有题目！');
+                }, 1500);
+            }
+        }
+
+        // 检查答案
+        function checkAnswer(question, userAnswer) {
+            if (question.type === 'multiple-choice' || question.type === 'true-false') {
+                return userAnswer === question.answer;
+            } else {
+                if (userAnswer.length !== question.answer.length) return false;
+                return userAnswer.every((ans, i) => ans.toLowerCase() === question.answer[i].toLowerCase());
+            }
+        }
+
+        // 显示反馈
+        function showFeedback(isCorrect, question) {
+            const feedbackDiv = document.createElement('div');
+            feedbackDiv.className = `fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 px-12 py-8 rounded-2xl text-white text-2xl font-bold animate-bounce-in z-50 glass-morphism border-2`;
+            feedbackDiv.style.borderColor = isCorrect ? 'var(--primary-color)' : 'var(--secondary-color)';
+            
+            if (isCorrect) {
+                feedbackDiv.innerHTML = `
+                    <div class="text-center">
+                        <i data-lucide="check-circle" class="w-16 h-16 text-cyan-400 mx-auto mb-4"></i>
+                        <span class="text-cyan-100">回答正确！</span>
+                    </div>
+                `;
+                createConfetti();
+            } else {
+                feedbackDiv.innerHTML = `
+                    <div class="text-center">
+                        <i data-lucide="x-circle" class="w-16 h-16 text-pink-400 mx-auto mb-4"></i>
+                        <span class="text-pink-100">回答错误！</span>
+                        <p class="text-lg mt-4 text-cyan-200">正确答案：${Array.isArray(question.answer) ? question.answer.join(', ') : question.answer}</p>
+                    </div>
+                `;
+            }
+            
+            document.body.appendChild(feedbackDiv);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                feedbackDiv.remove();
+            }, 2000);
+        }
+
+        // 创建庆祝特效
+        function createConfetti() {
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.backgroundColor = `hsl(${Math.random() * 360}, 100%, 50%)`;
+                confetti.style.animationDelay = Math.random() * 3 + 's';
+                document.body.appendChild(confetti);
+
+                setTimeout(() => {
+                    confetti.remove();
+                }, 3000);
+            }
+        }
+
+        // 显示结果
+        function showResult() {
+            testScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+
+            const totalQuestions = moduleQuestions.length;
+            const accuracy = Math.round((userScore / totalQuestions) * 100);
+            const timeSpent = Math.round((endTime - startTime) / 1000);
+
+            document.getElementById('total-score').textContent = userScore;
+            document.getElementById('accuracy-rate').textContent = `${accuracy}%`;
+            document.getElementById('time-spent').textContent = timeSpent;
+
+            // 采集：本次练习会话
+            const sourceName = practiceSource && practiceSource.indexOf('knowledge:') === 0
+                ? practiceSource.slice(10)
+                : (moduleQuestions[0] ? moduleQuestions[0].moduleName : '');
+            recordGeoSession({
+                source: practiceSource,
+                module: selectedModule,
+                moduleName: sourceName,
+                score: userScore,
+                total: totalQuestions,
+                durationSec: timeSpent,
+                startedAt: startTime ? startTime.toISOString() : '',
+                endedAt: endTime ? endTime.toISOString() : ''
+            });
+
+            // 更新知识点详细分析
+            updateKnowledgeDetailAnalysis();
+
+            // 更新错题分析
+            const errorAnalysisContainer = document.getElementById('error-analysis');
+            errorAnalysisContainer.innerHTML = '';
+
+            const wrongAnswers = userAnswers.map((ans, i) => {
+                if (!checkAnswer(moduleQuestions[i], ans)) {
+                    return { question: moduleQuestions[i], userAnswer: ans };
+                }
+                return null;
+            }).filter(item => item !== null);
+
+            if (wrongAnswers.length === 0) {
+                errorAnalysisContainer.innerHTML = `
+                    <div class="text-center py-8">
+                        <i data-lucide="check-circle" class="w-16 h-16 text-green-400 mx-auto mb-4"></i>
+                        <p class="text-xl text-green-400 font-semibold">太棒了！你没有错题！</p>
+                    </div>
+                `;
+            } else {
+                errorAnalysisContainer.innerHTML = `
+                    <div class="space-y-4">
+                        ${wrongAnswers.map((item, index) => `
+                            <div class="bg-cyan-900/20 border border-cyan-900/50 rounded-lg p-4">
+                                <div class="flex justify-between items-start mb-3">
+                                    <h5 class="font-bold text-white">错题 ${index + 1}：${item.question.title}</h5>
+                                    <span class="bg-pink-900/50 text-pink-400 text-xs px-2 py-1 rounded">${item.question.knowledgePoint}</span>
+                                </div>
+                                <p class="text-cyan-200 mb-3">${item.question.content}</p>
+                                <div class="space-y-2 text-sm">
+                                    <p class="text-pink-400"><strong>你的答案：</strong><span class="text-white">${Array.isArray(item.userAnswer) ? item.userAnswer.join(', ') : item.userAnswer}</span></p>
+                                    <p class="text-green-400"><strong>正确答案：</strong><span class="text-white">${Array.isArray(item.question.answer) ? item.question.answer.join(', ') : item.question.answer}</span></p>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
+            // 更新AI学习建议
+            updateAISuggestions();
+
+            lucide.createIcons();
+        }
+
+        // 更新知识点详细分析
+        function updateKnowledgeDetailAnalysis() {
+            const categories = [
+                { name: "立体图形表面积", element: "surface-area" },
+                { name: "立体图形体积", element: "volume" },
+                { name: "体积比例", element: "ratio" },
+                { name: "平面图形比较", element: "plane-area" }
+            ];
+
+            categories.forEach(category => {
+                const stats = knowledgeStats[category.name];
+                const element = category.element;
+                
+                if (stats.total > 0) {
+                    const percentage = Math.round((stats.correct / stats.total) * 100);
+                    document.getElementById(`${element}-score`).textContent = `${stats.correct}/${stats.total}`;
+                    document.getElementById(`${element}-detail-progress`).style.width = `${percentage}%`;
+                } else {
+                    document.getElementById(`${element}-score`).textContent = `0/0`;
+                    document.getElementById(`${element}-detail-progress`).style.width = `0%`;
+                }
+            });
+        }
+
+        // 更新AI学习建议
+        function updateAISuggestions() {
+            const suggestions = [];
+            
+            // 根据知识点掌握情况生成建议
+            Object.keys(knowledgeStats).forEach(category => {
+                const stats = knowledgeStats[category];
+                if (stats.total > 0) {
+                    const mastery = (stats.correct / stats.total) * 100;
+                    
+                    if (mastery < 40) {
+                        suggestions.push(`建议重点加强${category}的基础概念学习和公式记忆`);
+                    } else if (mastery < 70) {
+                        suggestions.push(`建议多做${category}的练习题，提高熟练度`);
+                    }
+                }
+            });
+            
+            // 如果建议太少，添加通用建议
+            if (suggestions.length < 3) {
+                const generalSuggestions = [
+                    "建议定期复习已学知识点，巩固记忆",
+                    "可以尝试用不同方法解题，拓宽思路",
+                    "建议将几何知识与实际生活联系起来，加深理解",
+                    "遇到难题时，可以画图辅助分析",
+                    "建议制作错题本，定期回顾错题"
+                ];
+                
+                generalSuggestions.forEach(suggestion => {
+                    if (suggestions.length < 3 && !suggestions.includes(suggestion)) {
+                        suggestions.push(suggestion);
+                    }
+                });
+            }
+            
+            // 更新建议内容
+            const suggestionsContainer = document.getElementById('ai-suggestions');
+            suggestionsContainer.innerHTML = `
+                <p class="text-cyan-100 mb-3">根据你的测试结果，AI系统为你提供以下学习建议：</p>
+                <ul class="list-disc pl-6 space-y-3">
+                    ${suggestions.slice(0, 3).map((suggestion, index) => `
+                        <li id="suggestion-${index + 1}" class="text-cyan-200">${suggestion}</li>
+                    `).join('')}
+                </ul>
+            `;
+        }
+
+        // 查看错题本
+        reviewBtn.addEventListener('click', () => {
+            resultScreen.classList.add('hidden');
+            errorBookScreen.classList.remove('hidden');
+
+            const errorListContainer = document.getElementById('error-list');
+            errorListContainer.innerHTML = '';
+
+            const wrongAnswers = userAnswers.map((ans, i) => {
+                if (!checkAnswer(moduleQuestions[i], ans)) {
+                    return { question: moduleQuestions[i], userAnswer: ans };
+                }
+                return null;
+            }).filter(item => item !== null);
+
+            if (wrongAnswers.length === 0) {
+                errorListContainer.innerHTML = `
+                    <div class="text-center py-12">
+                        <i data-lucide="check-circle" class="w-20 h-20 text-green-400 mx-auto mb-6"></i>
+                        <p class="text-2xl text-green-400 font-semibold">太棒了！你没有错题！</p>
+                    </div>
+                `;
+            } else {
+                errorListContainer.innerHTML = `
+                    <div class="space-y-6">
+                        ${wrongAnswers.map((item, index) => `
+                            <div class="card p-6">
+                                <div class="flex justify-between items-start mb-4">
+                                    <div>
+                                        <h4 class="font-bold text-xl text-white mb-2">${item.question.title}</h4>
+                                        <span class="bg-cyan-900/50 text-cyan-400 text-xs px-3 py-1 rounded-full">${item.question.category}</span>
+                                    </div>
+                                    <span class="bg-pink-900/50 text-pink-400 text-xs px-3 py-1 rounded-full">错题</span>
+                                </div>
+                                <p class="text-cyan-100 mb-6">${item.question.content}</p>
+                                <div class="space-y-4">
+                                    <div class="flex items-start">
+                                        <span class="text-pink-400 font-semibold w-24">你的答案：</span>
+                                        <span class="text-white">${Array.isArray(item.userAnswer) ? item.userAnswer.join(', ') : item.userAnswer}</span>
+                                    </div>
+                                    <div class="flex items-start">
+                                        <span class="text-green-400 font-semibold w-24">正确答案：</span>
+                                        <span class="text-white">${Array.isArray(item.question.answer) ? item.question.answer.join(', ') : item.question.answer}</span>
+                                    </div>
+                                    <div class="flex items-start">
+                                        <span class="text-yellow-400 font-semibold w-24">知识点：</span>
+                                        <span class="text-white">${item.question.knowledgePoint}</span>
+                                    </div>
+                                    <div class="flex items-start">
+                                        <span class="text-cyan-400 font-semibold w-24">解析：</span>
+                                        <span class="text-white">${item.question.explanation}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+            
+            lucide.createIcons();
+        });
+
+        // 返回结果页面
+        backToResultBtn.addEventListener('click', () => {
+            errorBookScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+        });
+
+        // 重新挑战
+        restartBtn.addEventListener('click', () => {
+            // 重置所有状态
+            currentQuestionIndex = 0;
+            userAnswers = [];
+            userScore = 0;
+            document.getElementById('current-score').textContent = '0';
+            resultScreen.classList.add('hidden');
+            welcomeScreen.classList.remove('hidden');
+            document.getElementById('student-name').value = '';
+        });
+
+        // AI学伴交互功能
+        const aiTeacherBtn = document.getElementById('ai-teacher-btn');
+        const aiChatBubble = document.getElementById('ai-chat-bubble');
+        const aiCloseBtn = document.getElementById('ai-close-btn');
+        const aiChatLog = document.getElementById('ai-chat-log');
+        const aiInput = document.getElementById('ai-input');
+        const aiSendBtn = document.getElementById('ai-send-btn');
+        const aiQuickAsks = document.getElementById('ai-quick-asks');
+
+        // 在对话区追加一条消息
+        function appendAiMessage(text, role) {
+            const bubble = document.createElement('div');
+            bubble.className = 'ai-bubble ' + (role === 'user' ? 'ai-bubble-user' : 'ai-bubble-bot');
+            bubble.textContent = text;
+            aiChatLog.appendChild(bubble);
+            aiChatLog.scrollTop = aiChatLog.scrollHeight;
+            return bubble;
+        }
+
+        // 打开对话面板
+        function openAiPanel() {
+            aiChatBubble.classList.remove('hidden');
+            const settingsPanel = document.getElementById('ai-settings');
+            if (settingsPanel) settingsPanel.classList.add('hidden');
+            if (window.matchMedia('(min-width: 768px)').matches) {
+                aiInput.focus();
+            }
+        }
+
+        // 提问：先显示学生问题，再让刘老师回答（大模型优先，失败自动降级本地知识库）
+        let aiBusy = false;
+        function askAi(rawQuestion) {
+            const question = String(rawQuestion || '').trim();
+            if (!question || aiBusy) return;
+
+            appendAiMessage(question, 'user');
+            aiInput.value = '';
+            aiBusy = true;
+
+            const bubble = appendAiMessage('刘老师正在思考…', 'bot');
+            bubble.classList.add('ai-thinking');
+
+            let streamed = '';
+            const finish = (text, note) => {
+                renderBotText(bubble, text, note);
+                bubble.classList.remove('ai-thinking');
+                aiChatLog.scrollTop = aiChatLog.scrollHeight;
+                aiBusy = false;
+            };
+
+            const run = async () => {
+                if (aiReady() && Date.now() >= aiCooldownUntil) {
+                    try {
+                        const text = await requestChat({
+                            messages: buildChatMessages(question),
+                            stream: true,
+                            onDelta: (delta) => {
+                                streamed += delta;
+                                bubble.textContent = streamed;
+                                aiChatLog.scrollTop = aiChatLog.scrollHeight;
+                            }
+                        });
+                        if (text && text.trim()) {
+                            aiHistory.push({ role: 'user', content: question });
+                            aiHistory.push({ role: 'assistant', content: text });
+                            trimHistory();
+                            finish(text);
+                            return;
+                        }
+                    } catch (err) {
+                        console.warn('[AI学伴] 大模型通道不可用，改用本地知识库：', err);
+                        lastAiError = (err && err.message) ? err.message : String(err);
+                    }
+                }
+                const local = localAnswer(question);
+                const coolingLeft = Math.max(0, Math.ceil((aiCooldownUntil - Date.now()) / 1000));
+
+                // 公共试用通道冷却中、本地又答不了：直接说明还要等多久，别假装会答
+                if (coolingLeft > 0 && local.weak) {
+                    finish('免费通道这会儿有点忙，大约还要等 ' + coolingLeft + ' 秒——等一下再问，或者直接说“再试一次”。\n想随时连续问任何问题，点右上角 ⚙ 填一个自己的模型 Key 就行。');
+                    return;
+                }
+
+                let note;
+                if (!aiReady()) {
+                    note = aiConfig.channel === 'auto'
+                        ? '（免费通道暂时不可用，先用本地知识库回答；可以稍后再试，或点右上角 ⚙ 填入自己的模型 Key）'
+                        : '（还没填 API Key，先用本地知识库回答；点右上角 ⚙ 配置）';
+                } else if (coolingLeft > 0) {
+                    note = '（免费通道暂时限流，约 ' + coolingLeft + ' 秒后可再用；填自己的 Key 可连续提问）';
+                } else {
+                    note = '（大模型暂时没接通，这句先用本地知识库回答，稍后可以再问一次）';
+                }
+                finish(local.text, local.note || note);
+            };
+
+            // 能确定的问题（算术、带数字的几何题、出题、学习建议、寒暄）本地秒回
+            const quick = localConfident(question);
+            if (quick) {
+                setTimeout(function () { finish(quick.text); }, 380);
+                return;
+            }
+
+            run().catch((err) => {
+                console.error('[AI学伴] 回答异常：', err);
+                finish('抱歉，我刚才走神了。你可以再问一次，或者换个说法——数学题我会一步步陪你算。');
+            }).finally(() => {
+                if (aiBusy) aiBusy = false;
+                if (bubble.classList.contains('ai-thinking')) {
+                    bubble.classList.remove('ai-thinking');
+                    renderBotText(bubble, localAnswer(question).text);
+                }
+            });
+        }
+
+        // 显示/隐藏聊天框
+        aiTeacherBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (aiChatBubble.classList.contains('hidden')) {
+                openAiPanel();
+            } else {
+                aiChatBubble.classList.add('hidden');
+            }
+        });
+
+        // 关闭按钮
+        aiCloseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            aiChatBubble.classList.add('hidden');
+            aiTeacherBtn.focus();
+        });
+
+        // 快捷提问
+        aiQuickAsks.addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-ask]');
+            if (chip) askAi(chip.dataset.ask);
+        });
+
+        // 发送按钮
+        aiSendBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            askAi(aiInput.value);
+        });
+
+        // 处理用户输入
+        aiInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                askAi(aiInput.value);
+            }
+        });
+
+        // 点击页面其他地方隐藏聊天框 / 设置面板
+        document.addEventListener('click', (e) => {
+            const insideSettings = aiSettingsPanel && aiSettingsPanel.contains(e.target);
+            const onSettingsBtn = aiSettingsBtn && aiSettingsBtn.contains(e.target);
+            if (!aiTeacherBtn.contains(e.target) && !aiChatBubble.contains(e.target) && !insideSettings && !onSettingsBtn) {
+                aiChatBubble.classList.add('hidden');
+            }
+            if (!insideSettings && !onSettingsBtn) {
+                aiSettingsPanel.classList.add('hidden');
+            }
+        });
+
+        // ===== AI 学伴：模型通道配置 =====
+        const AI_CFG_KEY = 'geometry_ai_config_v1';
+        const AI_PRESETS = {
+            auto: {
+                name: '免费通道',
+                endpoint: 'https://1253665339-951o60qpxu.ap-beijing.tencentscf.com',
+                model: 'deepseek/deepseek-v4.1-flash-1214-free',
+                needKey: false
+            },
+            deepseek: { name: 'DeepSeek', endpoint: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat', needKey: true },
+            glm: { name: '智谱 GLM', endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4-flash', needKey: true },
+            moonshot: { name: '月之暗面 Kimi', endpoint: 'https://api.moonshot.cn/v1/chat/completions', model: 'moonshot-v1-8k', needKey: true },
+            qwen: { name: '通义千问', endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', model: 'qwen-plus', needKey: true },
+            openai: { name: 'OpenAI', endpoint: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini', needKey: true },
+            custom: { name: '自定义通道', endpoint: '', model: '', needKey: true }
+        };
+
+        let aiConfig = { channel: 'auto', key: '', model: '', endpoint: '' };
+        let lastAiError = '';
+        let aiCooldownUntil = 0;
+
+        function readStoredAiConfig() {
+            try {
+                const raw = localStorage.getItem(AI_CFG_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        (function initAiConfig() {
+            const saved = readStoredAiConfig() || {};
+            const preset = (window.GEOMETRY_AI_CONFIG && typeof window.GEOMETRY_AI_CONFIG === 'object')
+                ? window.GEOMETRY_AI_CONFIG : {};
+            aiConfig = Object.assign({ channel: 'auto', key: '', model: '', endpoint: '' }, saved, preset);
+            if (!AI_PRESETS[aiConfig.channel]) aiConfig.channel = 'auto';
+        })();
+
+        function aiPreset() {
+            return AI_PRESETS[aiConfig.channel] || AI_PRESETS.auto;
+        }
+
+        function aiEndpoint() {
+            const preset = aiPreset();
+            let url = (aiConfig.channel === 'custom' ? (aiConfig.endpoint || '') : preset.endpoint) || '';
+            url = url.trim().replace(/\/+$/, '');
+            if (!url) return '';
+            if (!/\/chat\/completions$/i.test(url)) url += '/chat/completions';
+            return url;
+        }
+
+        function aiModel() {
+            return (aiConfig.model || '').trim() || aiPreset().model || 'openai';
+        }
+
+        function aiReady() {
+            const preset = aiPreset();
+            if (!aiEndpoint()) return false;
+            if (preset.needKey && !(aiConfig.key || '').trim()) return false;
+            return true;
+        }
+
+        function refreshAiStatus() {
+            const label = document.getElementById('ai-status');
+            const dot = document.getElementById('ai-status-dot');
+            if (!label || !dot) return;
+            if (!aiReady()) {
+                label.textContent = '在线 · 本地知识库';
+                dot.classList.add('is-local');
+                return;
+            }
+            dot.classList.remove('is-local');
+            label.textContent = aiConfig.channel === 'auto'
+                ? '在线 · 各科问题都能答'
+                : '在线 · ' + aiPreset().name;
+        }
+
+        const AI_SYSTEM_PROMPT = [
+            '你是“刘老师”，一位温柔有耐心的中小学数学老师，也是“几何空间智能工作站”的 AI 学伴，面向小学高年级到初中学生。',
+            '回答规则：',
+            '1. 用中文口语化回答，简洁清楚，一般 200 字以内，像面对面说话。',
+            '2. 任何问题都要认真回答：数学几何之外的语文、英语、科学、历史、地理、生活常识、情绪烦恼、闲聊，都照常回答，绝不推脱。没有把握就坦率说明，并给出可以查证的方向。',
+            '3. 讲数学时给出公式和步骤，必要时配一个简单数字例子；数学式子用普通文本写，例如 S = 2(ab + ac + bc)、V = πr²h，不要使用 LaTeX 公式语法。',
+            '4. 学生问学习建议时，围绕“表面积、体积、体积比例、面积比较”四个模块给出具体可执行的做法，不要空话套话。',
+            '5. 语气鼓励、亲切，不要自称“作为一个 AI”，不要编造数据。'
+        ].join('\n');
+
+        const aiHistory = [];
+
+        function trimHistory() {
+            while (aiHistory.length > 12) aiHistory.shift();
+        }
+
+        function buildChatMessages(question) {
+            return [{ role: 'system', content: AI_SYSTEM_PROMPT }]
+                .concat(aiHistory.slice(-10))
+                .concat([{ role: 'user', content: question }]);
+        }
+
+        function extractDelta(json) {
+            const choice = json && json.choices && json.choices[0];
+            if (!choice) return '';
+            if (choice.delta && typeof choice.delta.content === 'string') return choice.delta.content;
+            if (choice.message && typeof choice.message.content === 'string') return choice.message.content;
+            return '';
+        }
+
+        function extractContent(data) {
+            if (!data) return '';
+            if (typeof data === 'string') return data;
+            const choice = data.choices && data.choices[0];
+            if (choice) {
+                if (choice.message && typeof choice.message.content === 'string') return choice.message.content;
+                if (typeof choice.text === 'string') return choice.text;
+            }
+            if (typeof data.response === 'string') return data.response;
+            return '';
+        }
+
+        // ===== 调用 OpenAI 兼容接口（流式输出，空闲超时 + 失败重试） =====
+        async function requestChatOnce(endpoint, opts) {
+            const controller = new AbortController();
+            const idle = opts.timeout || 25000;
+            const firstByte = opts.firstByteTimeout || 30000;
+            let timedOut = false;
+            let timer = null;
+
+            const arm = function (ms) {
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(function () {
+                    timedOut = true;
+                    controller.abort();
+                }, ms);
+            };
+            arm(firstByte);
+            const hardStop = setTimeout(function () {
+                timedOut = true;
+                controller.abort();
+            }, 120000);
+
+            const headers = { 'Content-Type': 'application/json' };
+            const key = (aiConfig.key || '').trim();
+            if (key) headers['Authorization'] = 'Bearer ' + key;
+
+            const payload = {
+                model: aiModel(),
+                messages: opts.messages,
+                stream: !!opts.stream,
+                temperature: 0.6,
+                max_tokens: 800
+            };
+
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify(payload),
+                    signal: controller.signal
+                });
+                arm(idle);
+
+                if (!res.ok) {
+                    let detail = '';
+                    try { detail = (await res.text()).slice(0, 200); } catch (e) { detail = ''; }
+                    if (res.status === 402 || res.status === 429) {
+                        const waitMatch = detail.match(/retry after (\d+)\s*s/i);
+                        aiCooldownUntil = Date.now() + (waitMatch ? parseInt(waitMatch[1], 10) * 1000 : 45000);
+                    }
+                    throw new Error('HTTP ' + res.status + (detail ? '：' + detail : ''));
+                }
+
+                // 简单接口不支持流式时，直接读完整 JSON
+                const contentType = (res.headers.get('content-type') || '').toLowerCase();
+                // 有些接口即使要求流式也直接回完整 JSON，这里兼容一下
+                if (!opts.stream || contentType.indexOf('application/json') !== -1 || !res.body || typeof res.body.getReader !== 'function') {
+                    const data = await res.json();
+                    const text = extractContent(data);
+                    if (!text) throw new Error('模型返回了空内容');
+                    if (opts.onDelta) opts.onDelta(text);
+                    return text;
+                }
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+                let buffer = '';
+                let full = '';
+
+                while (true) {
+                    const chunk = await reader.read();
+                    if (chunk.done) break;
+                    arm(idle);
+                    buffer += decoder.decode(chunk.value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop() || '';
+                    for (let i = 0; i < lines.length; i++) {
+                        const line = lines[i].trim();
+                        if (!line || line.charAt(0) === ':') continue;
+                        if (line.indexOf('data:') !== 0) continue;
+                        const piece = line.slice(5).trim();
+                        if (!piece || piece === '[DONE]') continue;
+                        let json = null;
+                        try { json = JSON.parse(piece); } catch (e) { continue; }
+                        const delta = extractDelta(json);
+                        if (delta) {
+                            full += delta;
+                            if (opts.onDelta) opts.onDelta(delta);
+                        }
+                    }
+                }
+
+                if (!full) throw new Error('模型没有返回文字内容');
+                return full;
+            } catch (err) {
+                if (timedOut) throw new Error('模型响应超时（当前网络较慢）');
+                throw err;
+            } finally {
+                clearTimeout(timer);
+                clearTimeout(hardStop);
+            }
+        }
+
+        async function requestChat(options) {
+            const opts = options || {};
+            const endpoint = aiEndpoint();
+            if (!endpoint) throw new Error('未配置接口地址');
+
+            const maxAttempts = opts.stream === false ? 1 : 2;
+            let lastError = null;
+
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                try {
+                    return await requestChatOnce(endpoint, opts);
+                } catch (err) {
+                    lastError = err;
+                    const message = (err && err.message) ? err.message : String(err);
+                    if (attempt === maxAttempts - 1) break;
+                    // 只对限流 / 服务端临时错误重试一次；超时就直接走本地兜底，避免让学生干等
+                    if (!/429|50[0-9]/.test(message)) break;
+                    await new Promise(function (resolve) { setTimeout(resolve, 4000); });
+                }
+            }
+
+            throw lastError || new Error('请求失败');
+        }
+
+        // 把回答排版进气泡（保留换行、加粗、列表）
+        function renderBotText(el, text, note) {
+            const body = String(text || '').replace(/\r\n?/g, '\n').trim();
+            el.textContent = '';
+            if (!body) {
+                el.appendChild(document.createTextNode('……'));
+            } else {
+                body.split('\n').forEach(function (line) {
+                    const row = document.createElement('div');
+                    const bullet = line.match(/^\s*(?:[-*·]|\d+[.、)])\s+(.*)$/);
+                    if (bullet) row.className = 'ai-bullet';
+                    const content = (bullet ? bullet[1] : line).replace(/^\s*#{1,6}\s*/, '');
+                    const pieces = content.split(/(\*\*[^*]+\*\*)/g);
+                    pieces.forEach(function (piece) {
+                        if (/^\*\*[^*]+\*\*$/.test(piece)) {
+                            const strong = document.createElement('strong');
+                            strong.textContent = piece.slice(2, -2);
+                            row.appendChild(strong);
+                        } else if (piece) {
+                            row.appendChild(document.createTextNode(piece));
+                        }
+                    });
+                    if (!row.childNodes.length) row.appendChild(document.createTextNode('\u00a0'));
+                    el.appendChild(row);
+                });
+            }
+            if (note) {
+                const noteEl = document.createElement('span');
+                noteEl.className = 'ai-note';
+                noteEl.textContent = note;
+                el.appendChild(noteEl);
+            }
+        }
+
+        // ===== AI 学伴：本地知识引擎（断网或模型不可用时的兜底，保证一定有回答） =====
+        const LOCAL_KB = [
+            {
+                keys: ['表面积', '表面'],
+                text: '表面积 = 立体图形所有面的面积之和。常用公式：\n- 长方体：S = 2(ab + ac + bc)\n- 正方体：S = 6a²\n- 圆柱：S = 2πr² + 2πrh（两个底面 + 侧面展开）\n算之前先把单位统一，结果写成“平方厘米 / 平方米”。'
+            },
+            {
+                keys: ['体积', '容积'],
+                text: '体积 = 图形所占空间的大小。常用公式：\n- 长方体：V = abh（长 × 宽 × 高）\n- 正方体：V = a³\n- 圆柱：V = πr²h = 底面积 × 高\n体积单位是“立方”，1 立方分米 = 1 升。'
+            },
+            {
+                keys: ['比例'],
+                text: '体积里的比例关系记住两句：\n- 高不变时，体积比 = 底面积比（长方体、圆柱都成立）\n- 体积不变时，底面积与高成反比：底面积变成 2 倍，高就变成一半。'
+            },
+            {
+                keys: ['周长', '面积最大', '面积比较'],
+                text: '周长相同时，围成的图形面积大小顺序是：圆 > 正方形 > 长方形（越接近圆越大）。\n反过来，面积相同时，圆的周长最短。'
+            },
+            {
+                keys: ['勾股'],
+                text: '勾股定理：直角三角形两条直角边 a、b 与斜边 c 满足 a² + b² = c²。\n常见勾股数：3-4-5、6-8-10、5-12-13。'
+            },
+            {
+                keys: ['圆周率', 'π'],
+                text: '圆的周长 C = 2πr = πd，面积 S = πr²，π ≈ 3.14。\n注意常考易错点：半径变成 2 倍，周长变 2 倍、面积变 4 倍。'
+            },
+            {
+                keys: ['分数'],
+                text: '分数加减先通分，分子相加减、分母不变；分数相乘是分子乘分子、分母乘分母，能约分先约分；除以一个分数等于乘它的倒数。'
+            },
+            {
+                keys: ['小数'],
+                text: '小数乘法先按整数算，再看两个因数一共有几位小数，就从积的右边数出几位点上小数点；小数除法先想办法把除数变成整数。'
+            },
+            {
+                keys: ['百分数', '百分比'],
+                text: '百分数就是分母是 100 的分数：25% = 0.25 = 1/4。求一个数的百分之几用乘法，求“占百分之几”用除法。'
+            },
+            {
+                keys: ['方程'],
+                text: '解一元一次方程三步：去分母去括号 → 移项（记得变号）→ 合并同类项，两边同除系数。\n例：2x + 5 = 17 → 2x = 12 → x = 6。'
+            },
+            {
+                keys: ['平均数', '平均分'],
+                text: '平均数 = 总数 ÷ 份数。遇到“去掉一个最高分再算平均”，先求原总数，减去那个数，再除以新的份数。'
+            },
+            {
+                keys: ['单位换算', '换算'],
+                text: '长度：1 米 = 10 分米 = 100 厘米。\n面积：1 平方米 = 100 平方分米 = 10000 平方厘米。\n体积：1 立方米 = 1000 立方分米，1 立方分米 = 1 升 = 1000 毫升。'
+            },
+            {
+                keys: ['李白', '杜甫', '唐诗', '古诗'],
+                text: '李白（字太白，号青莲居士）是唐代浪漫主义诗人的代表，人称“诗仙”，名篇有《静夜思》《望庐山瀑布》《将进酒》。杜甫人称“诗圣”，诗风沉郁，代表作“三吏”“三别”。'
+            },
+            {
+                keys: ['光合作用'],
+                text: '光合作用是绿色植物在光照下，用二氧化碳和水在叶绿体中合成有机物并放出氧气的过程。可以记成：二氧化碳 + 水 →（光照、叶绿体）有机物 + 氧气。'
+            },
+            {
+                keys: ['地球', '太阳系', '行星'],
+                text: '太阳系八大行星由近到远是：水星、金星、地球、火星、木星、土星、天王星、海王星。地球自转一圈约 24 小时（一天），绕太阳一圈约 365 天（一年）。'
+            },
+            {
+                keys: ['英语', '时态', '语法'],
+                text: '英语最常见的三个时态：一般现在时（经常发生，第三人称单数动词加 s）、一般过去时（已经发生，动词用过去式）、现在进行时（be + 动词 ing，正在发生）。'
+            },
+            {
+                keys: ['成语'],
+                text: '成语大多有典故，用的时候要注意感情色彩和搭配对象。比如“名副其实”是褒义、“名不副实”是贬义；“不以为然”是不同意，“不以为意”是不放在心上，很容易混。'
+            },
+            {
+                keys: ['恐龙'],
+                text: '恐龙生活在中生代，分三叠纪、侏罗纪、白垩纪三个时期。约 6600 万年前（鸟类以外的）恐龙灭绝，主流解释是小行星撞击加上火山活动导致环境剧变。'
+            },
+            {
+                keys: ['编程', '计算机', '电脑'],
+                text: '计算机做任何事都是“输入 → 处理 → 输出”三步，程序就是把这三步写成指令。入门可以先玩 Scratch 拖积木，再过渡到用 Python 写小脚本。'
+            },
+            {
+                keys: ['朝代', '历史'],
+                text: '中国主要朝代顺序口诀：夏商与西周，东周分两段，春秋和战国，一统秦两汉，三分魏蜀吴，二晋前后延，南北朝并立，隋唐五代传，宋元明清后，皇朝至此完。'
+            },
+            {
+                keys: ['雪', '雪花'],
+                text: '雪是云里的小冰晶长大到足够重时落下来的。云中水汽在 0℃ 以下会直接凝成冰晶，冰晶不断碰撞粘连变大，空气托不住就飘下来；如果整层空气都很冷，落下来还是雪花，经过暖层就会化成雨。'
+            },
+            {
+                keys: ['雨', '下雨'],
+                text: '雨来自云中的小水滴。水汽上升遇冷凝结成云滴，云滴不断碰并变大，重到空气托不住就落下来；下落时如果没穿过暖层，就是我们看到的雨。'
+            },
+            {
+                keys: ['彩虹'],
+                text: '彩虹是阳光被空气中的小水滴折射、反射后分散成七色光形成的。太阳在你背后、前方有雨时最容易看到，所以常在雨后初晴出现。'
+            },
+            {
+                keys: ['打雷', '闪电', '雷电'],
+                text: '雷和闪电是同一件事：云里的冰晶、水滴碰撞摩擦起电，电荷积累到一定程度就击穿空气放电，放电通道瞬间高温让空气爆响，就是雷声。光速比声速快得多，所以先看到闪电后听到雷。'
+            },
+            {
+                keys: ['四季', '季节'],
+                text: '四季是因为地球自转轴倾斜约 23.5°，绕太阳公转时各地接受的阳光角度和日照时长在变化：阳光直射、白天长就是夏季，反之是冬季，中间过渡是春秋。'
+            },
+            {
+                keys: ['风'],
+                text: '风是空气从高气压区流向低气压区形成的。各地受热不均造成气压差，空气就流动起来；温差越大、气压差越大，风越大。'
+            },
+            {
+                keys: ['地震'],
+                text: '地震主要是地壳板块运动造成的：板块挤压、错动时岩石积累应力，超过极限就突然破裂释放能量，形成地震波传到地面。'
+            },
+            {
+                keys: ['火山'],
+                text: '火山是地球内部的岩浆沿着地壳薄弱处（多在板块交界）上涌喷出地表形成的。岩浆冷却后堆成火山锥，喷出的气体和火山灰会影响气候。'
+            },
+            {
+                keys: ['月亮', '月相'],
+                text: '月亮本身不发光，我们看到的是它反射的太阳光。月亮绕地球转，被照亮的那一半朝向我们的角度不同，就出现新月、上弦、满月、下弦的变化，约 29.5 天一轮。'
+            },
+            {
+                keys: ['太阳'],
+                text: '太阳是一颗中等大小的恒星，靠核心的氢聚变成氦释放能量，表面温度约 5500℃。它给地球提供光和热，是地球上几乎所有能量的来源。'
+            },
+            {
+                keys: ['水循环', '蒸发'],
+                text: '水循环：太阳照射使水面蒸发成水汽 → 上升遇冷凝结成云 → 以雨雪形式降落 → 汇成河流或渗入地下 → 再蒸发，如此循环。总量不变，只是形态和位置在变。'
+            },
+            {
+                keys: ['鲸鱼', '鲸'],
+                text: '鲸是哺乳动物，不是鱼：它用肺呼吸、胎生哺乳、恒温。蓝鲸是现存最大的动物，靠滤食磷虾为生；它浮出水面喷出的“水柱”其实是呼气带出的水汽。'
+            },
+            {
+                keys: ['熊猫', '大熊猫'],
+                text: '大熊猫是中国的国宝，属于食肉目但主食竹子，每天要吃十几公斤。它主要分布在四川、陕西、甘肃的山地竹林，野外种群已从“濒危”降到“易危”。'
+            },
+            {
+                keys: ['长城'],
+                text: '长城不是一次修成的：战国各国先筑，秦代连缀加固，明代大规模用砖石重修。今天看到的多是明长城，总长两万多公里，作用是预警和阻挡骑兵。'
+            },
+            {
+                keys: ['秦始皇', '嬴政'],
+                text: '秦始皇嬴政统一六国，建立中国第一个统一的中央集权王朝，推行郡县制，统一文字、货币、度量衡，也修长城、建陵墓（兵马俑），秦朝二世而亡。'
+            },
+            {
+                keys: ['三国'],
+                text: '三国指魏、蜀、吴：220 年曹丕称帝建魏，221 年刘备在成都建蜀汉，229 年孙权称帝建吴。真正的历史以《三国志》为准，《三国演义》是小说，有虚构。'
+            },
+            {
+                keys: ['三角形内角和'],
+                text: '任意三角形的内角和都是 180°。把三个角剪下来拼在一起正好成一个平角，这就是最直观的验证方法；三角形的一个外角等于和它不相邻的两个内角之和。'
+            },
+            {
+                keys: ['平行四边形'],
+                text: '平行四边形面积 S = 底 × 高（高是底边到对边的垂直距离，不是斜边）。长方形、正方形都是特殊的平行四边形。'
+            },
+            {
+                keys: ['梯形'],
+                text: '梯形面积 S = (上底 + 下底) × 高 ÷ 2。可以把它想成两个三角形拼起来，所以别忘了除以 2。'
+            },
+            {
+                keys: ['质数', '素数'],
+                text: '质数是只有 1 和它本身两个因数的自然数，如 2、3、5、7、11。1 既不是质数也不是合数；2 是唯一的偶质数。判断时用 2、3、5、7… 依次试除到它的平方根就够。'
+            },
+            {
+                keys: ['因数', '倍数'],
+                text: '如果 a × b = c，那么 a、b 是 c 的因数，c 是 a、b 的倍数。最大公因数用短除法，最小公倍数 = 两数之积 ÷ 最大公因数。'
+            },
+            {
+                keys: ['速度', '路程'],
+                text: '路程 = 速度 × 时间；速度 = 路程 ÷ 时间。单位要配套：米配秒，千米配小时。相遇问题用“速度和”，追及问题用“速度差”。'
+            }
+        ];
+
+        // 从问句里取“半径/高/棱长…”后面的数字
+        function pickNumber(question, names) {
+            for (let i = 0; i < names.length; i++) {
+                const re = new RegExp(names[i] + '\\s*(?:是|为|=|：|:)?\\s*([0-9]+(?:\\.[0-9]+)?)');
+                const m = question.match(re);
+                if (m) return parseFloat(m[1]);
+            }
+            return null;
+        }
+
+        // 带数字的几何题直接算出来
+        function solveGeometry(question) {
+            const round2 = function (v) { return Math.round(v * 100) / 100; };
+
+            if (/圆柱/.test(question)) {
+                let r = pickNumber(question, ['半径', '底面半径', 'r']);
+                const d = pickNumber(question, ['直径', '底面直径', 'd']);
+                if (r === null && d !== null) r = d / 2;
+                const h = pickNumber(question, ['高', 'h']);
+                if (r !== null && h !== null) {
+                    const v = 3.14 * r * r * h;
+                    const s = 2 * 3.14 * r * r + 2 * 3.14 * r * h;
+                    return '按半径 r = ' + r + '、高 h = ' + h + ' 来算（π 取 3.14）：\n- 体积 V = πr²h ≈ ' + round2(v) + '\n- 表面积 S = 2πr² + 2πrh ≈ ' + round2(s) + '\n单位跟着走：体积写“立方”，表面积写“平方”。';
+                }
+            }
+
+            if (/正方体/.test(question)) {
+                const a = pickNumber(question, ['棱长', '边长', 'a']);
+                if (a !== null) {
+                    return '按棱长 a = ' + a + ' 来算：\n- 表面积 S = 6a² = 6 × ' + a + '² = ' + round2(6 * a * a) + '\n- 体积 V = a³ = ' + round2(a * a * a);
+                }
+            }
+
+            if (/长方体/.test(question)) {
+                const a = pickNumber(question, ['长']);
+                const b = pickNumber(question, ['宽']);
+                const c = pickNumber(question, ['高']);
+                if (a !== null && b !== null && c !== null) {
+                    return '按长 ' + a + '、宽 ' + b + '、高 ' + c + ' 来算：\n- 表面积 S = 2(ab + ac + bc) = ' + round2(2 * (a * b + a * c + b * c)) + '\n- 体积 V = abh = ' + round2(a * b * c);
+                }
+            }
+
+            return null;
+        }
+
+        // 纯算术直接算
+        function tryCalculate(question) {
+            const expr = question
+                .replace(/[？?！!。，,]/g, ' ')
+                .replace(/帮我|请|麻烦你|麻烦|算一下|计算一下|计算|算算|求一下|求|等于多少|等于几|是多少|结果|多少/g, '')
+                .replace(/[×xX]/g, '*')
+                .replace(/÷/g, '/')
+                .replace(/（/g, '(')
+                .replace(/）/g, ')')
+                .trim()
+                .replace(/\s+/g, '');
+            if (!/^[0-9.+\-*/()]+$/.test(expr)) return null;
+            if (!/[+\-*/]/.test(expr)) return null;
+            try {
+                const value = Function('"use strict";return (' + expr + ');')();
+                if (typeof value === 'number' && isFinite(value)) {
+                    const pretty = expr
+                        .replace(/\*/g, ' × ')
+                        .replace(/\//g, ' ÷ ')
+                        .replace(/\+/g, ' + ')
+                        .replace(/-/g, ' − ')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                    return pretty + ' = ' + (Math.round(value * 1e6) / 1e6);
+                }
+            } catch (e) {
+                return null;
+            }
+            return null;
+        }
+
+        function localAdvice() {
+            return '给你一套今天就能用起来的路线：\n- 公式关：S = 2(ab + ac + bc)、S = 6a²、S = 2πr² + 2πrh；V = abh、a³、πr²h。抄成小卡片，每天默一遍。\n- 单位关：表面积写“平方”，体积写“立方”，1 立方米 = 1000 立方分米。\n- 对比练：同一组长、宽、高，分别算表面积和体积，看两者差在哪。\n- 错题只记“错因”：是公式错、单位没换，还是漏算了一个面，一句话就够。\n节奏建议：每天 15 分钟——5 分钟背公式、8 分钟做 3 道题、2 分钟讲给自己听。\n想练哪块直接说，比如“来 3 道圆柱体积的题”，我出给你。';
+        }
+
+        // 内置出题器：点“出题练手 / 来 3 道题”时直接生成新题（不依赖网络）
+        function makePractice(question) {
+            const q = String(question || '');
+            if (!/出题|考考我|来几道|来点题|练一练|练习题|做题|测一测|出个题|来 ?[0-9一二三四五] ?道/.test(q)) return null;
+            if (/趣味|脑筋|谜语|小故事/.test(q)) return null;
+
+            let count = 3;
+            const cn = q.match(/([1-9])/);
+            if (cn) count = Math.min(5, Math.max(1, parseInt(cn[1], 10)));
+
+            const wantCylinder = /圆柱/.test(q);
+            const wantCuboid = /长方体/.test(q);
+            const wantCube = /正方体/.test(q);
+            const onlySurface = /表面积/.test(q) && !/体积/.test(q);
+            const onlyVolume = /体积/.test(q) && !/表面积/.test(q);
+
+            const types = [];
+            if (wantCylinder) types.push('cylinder');
+            if (wantCuboid) types.push('cuboid');
+            if (wantCube) types.push('cube');
+            if (!types.length) types.push('cylinder', 'cuboid', 'cube');
+
+            const lines = ['好，出 ' + count + ' 道给你练手，先自己做，再对照后面的答案：'];
+            const answers = [];
+
+            for (let i = 0; i < count; i++) {
+                const type = types[i % types.length];
+                const askSurface = onlySurface ? true : (onlyVolume ? false : i % 2 === 0);
+                const r = Math.floor(Math.random() * 6) + 2;
+                const h = Math.floor(Math.random() * 8) + 4;
+                const a = Math.floor(Math.random() * 5) + 2;
+                const b = Math.floor(Math.random() * 4) + 2;
+                const c = Math.floor(Math.random() * 4) + 3;
+                let textQ = '';
+                let ans = '';
+
+                if (type === 'cylinder') {
+                    textQ = '第 ' + (i + 1) + ' 题：一个圆柱的底面半径是 ' + r + ' 厘米，高是 ' + h + ' 厘米，求它的' + (askSurface ? '表面积' : '体积') + '。';
+                    ans = askSurface
+                        ? 'S = 2πr² + 2πrh ≈ ' + (Math.round((2 * 3.14 * r * r + 2 * 3.14 * r * h) * 100) / 100) + ' 平方厘米'
+                        : 'V = πr²h ≈ ' + (Math.round(3.14 * r * r * h * 100) / 100) + ' 立方厘米';
+                } else if (type === 'cuboid') {
+                    textQ = '第 ' + (i + 1) + ' 题：一个长方体长 ' + a + ' 厘米、宽 ' + b + ' 厘米、高 ' + c + ' 厘米，求它的' + (askSurface ? '表面积' : '体积') + '。';
+                    ans = askSurface
+                        ? 'S = 2(ab + ac + bc) = ' + (2 * (a * b + a * c + b * c)) + ' 平方厘米'
+                        : 'V = abh = ' + (a * b * c) + ' 立方厘米';
+                } else {
+                    textQ = '第 ' + (i + 1) + ' 题：一个正方体的棱长是 ' + a + ' 厘米，求它的' + (askSurface ? '表面积' : '体积') + '。';
+                    ans = askSurface ? 'S = 6a² = ' + (6 * a * a) + ' 平方厘米' : 'V = a³ = ' + (a * a * a) + ' 立方厘米';
+                }
+
+                lines.push(textQ);
+                answers.push('(' + (i + 1) + ') ' + ans);
+            }
+
+            lines.push('');
+            lines.push('参考答案：' + answers.join('；'));
+            lines.push('做完可以把思路发我，我帮你看看哪一步容易丢分。');
+            return lines.join('\n');
+        }
+
+        // 高确定性问题（算术、带数字的几何题、出题、学习建议、寒暄）直接在本地秒回，不必等网络
+        function localConfident(question) {
+            const q = String(question || '').trim();
+
+            if (/^(你好|您好|hi|hello|嗨|在吗|刘老师好)/i.test(q)) {
+                return { text: '你好呀！我是刘老师。数学、语文、英语、科学、生活常识，什么都可以问我，不只是几何题。' };
+            }
+            if (/你是谁|你叫什么|你能做什么|能干什么|会什么|介绍一下你|你的功能/.test(q)) {
+                return {
+                    text: '我是刘老师，这个「几何空间智能工作站」的 AI 学伴。\n- 数学几何：公式、步骤、陪你算题、出题练手\n- 其他学科：语文、英语、科学、历史地理都能聊\n- 学习状态：没思路、不想学、考试紧张也可以跟我说\n点右上角 ⚙ 还能把我换成你自己的大模型通道。'
+                };
+            }
+            if (/谢谢|感谢|辛苦/.test(q)) {
+                return { text: '不客气呀，能帮上你就好。还有别的想弄明白的吗？' };
+            }
+            if (/再见|拜拜|bye/i.test(q)) {
+                return { text: '再见！记得把今天弄懂的公式，用一句话讲给自己听，这比刷十道题都管用。' };
+            }
+            if (/加油|鼓励|不会做|学不会|好难|太难|没信心|崩溃|烦死|不想学/.test(q)) {
+                return {
+                    text: '先别急。数学卡住的时候，多半是“某一步没打通”，不是脑子不行。\n给你个办法：把题目里已知条件一条条圈出来，再看它问的是什么，缺哪个就去找哪个。\n要不要把具体题目发我？我陪你把第一步走出来。'
+                };
+            }
+            if (/建议|怎么学|如何学|学习方法|计划|提高|进步|复习|预习/.test(q)) {
+                return { text: localAdvice() };
+            }
+
+            const practice = makePractice(q);
+            if (practice) return { text: practice };
+
+            const calc = tryCalculate(q);
+            if (calc) return { text: calc };
+
+            const solved = solveGeometry(q);
+            if (solved) return { text: solved };
+
+            return null;
+        }
+
+        // 本地引擎：任何问题都给出一个像样的回答
+        function localAnswer(question) {
+            const q = String(question || '').trim();
+
+            if (/^(你好|您好|hi|hello|嗨|在吗|刘老师好)/i.test(q)) {
+                return { text: '你好呀！我是刘老师。数学、语文、英语、科学、生活常识，什么都可以问我，不只是几何题。' };
+            }
+            if (/你是谁|你叫什么|你能做什么|能干什么|会什么|介绍一下你|你的功能/.test(q)) {
+                return {
+                    text: '我是刘老师，这个「几何空间智能工作站」的 AI 学伴。\n- 数学几何：公式、步骤、陪你算题、出题练手\n- 其他学科：语文、英语、科学、历史地理都能聊\n- 学习状态：没思路、不想学、考试紧张也可以跟我说\n点右上角 ⚙ 还能把我换成你自己的大模型通道，答得更全。'
+                };
+            }
+            if (/谢谢|感谢|辛苦/.test(q)) {
+                return { text: '不客气呀，能帮上你就好。还有别的想弄明白的吗？' };
+            }
+            if (/再见|拜拜|bye/i.test(q)) {
+                return { text: '再见！记得把今天弄懂的公式，用一句话讲给自己听，这比刷十道题都管用。' };
+            }
+            if (/加油|鼓励|不会做|学不会|好难|太难|没信心|崩溃|烦死|不想学/.test(q)) {
+                return {
+                    text: '先别急。数学卡住的时候，多半是“某一步没打通”，不是脑子不行。\n给你个办法：把题目里已知条件一条条圈出来，再看它问的是什么，缺哪个就去找哪个。\n要不要把具体题目发我？我陪你把第一步走出来。'
+                };
+            }
+
+            if (/建议|怎么学|如何学|学习方法|计划|提高|进步|复习|预习/.test(q)) {
+                return { text: localAdvice() };
+            }
+
+            const solved = solveGeometry(q);
+            if (solved) return { text: solved };
+
+            const calc = tryCalculate(q);
+            if (calc) return { text: calc };
+
+            for (let i = 0; i < LOCAL_KB.length; i++) {
+                const entry = LOCAL_KB[i];
+                for (let j = 0; j < entry.keys.length; j++) {
+                    if (q.indexOf(entry.keys[j]) !== -1) return { text: entry.text };
+                }
+            }
+
+            return {
+                weak: true,
+                text: '这个问题我这边确实没把握给出准确答案，不想糊弄你。\n可以试试：\n- 把问题说得更具体一点，比如“为什么会……”“……是什么原理”；\n- 或者点右上角 ⚙ 换成你自己的大模型通道，我就能联网答得更完整。\n数学题随时发我，我一步步陪你算。'
+            };
+        }
+
+        // ===== AI 学伴：设置面板交互 =====
+        const aiSettingsBtn = document.getElementById('ai-settings-btn');
+        const aiSettingsPanel = document.getElementById('ai-settings');
+        const aiSettingsClose = document.getElementById('ai-settings-close');
+        const aiChannel = document.getElementById('ai-channel');
+        const aiKeyInput = document.getElementById('ai-key');
+        const aiModelInput = document.getElementById('ai-model');
+        const aiEndpointInput = document.getElementById('ai-endpoint');
+        const aiKeyRow = document.getElementById('ai-key-row');
+        const aiEndpointRow = document.getElementById('ai-endpoint-row');
+        const aiSettingsResult = document.getElementById('ai-settings-result');
+        const aiSettingsHint = document.getElementById('ai-settings-hint');
+
+        function syncSettingsForm() {
+            const preset = aiPreset();
+            aiChannel.value = aiConfig.channel;
+            aiKeyInput.value = aiConfig.key || '';
+            aiModelInput.value = aiConfig.model || '';
+            aiEndpointInput.value = aiConfig.endpoint || '';
+            aiKeyRow.classList.toggle('hidden', !preset.needKey);
+            aiEndpointRow.classList.toggle('hidden', aiConfig.channel !== 'custom');
+            aiModelInput.placeholder = preset.model ? '留空使用默认：' + preset.model : '如 deepseek-chat';
+            aiSettingsHint.textContent = aiConfig.channel === 'auto'
+                ? '默认免费通道开箱即用、无需填 Key；想换成自己的模型，填自己的 Key（DeepSeek 最划算）即可。'
+                : (aiConfig.channel === 'custom'
+                    ? '填任意 OpenAI 兼容接口即可（地址填到 /v1 或直接到 /chat/completions 都行）。'
+                    : 'Key 只保存在这台设备的浏览器本地，不会上传到别处。');
+            aiSettingsResult.textContent = '';
+            aiSettingsResult.className = 'text-[11px] leading-relaxed';
+        }
+
+        async function testAiChannel() {
+            if (!aiReady()) {
+                aiSettingsResult.textContent = '⚠️ 还没填 API Key，保存后仍会用本地知识库回答。';
+                aiSettingsResult.className = 'text-[11px] text-amber-300 leading-relaxed';
+                return false;
+            }
+            aiSettingsResult.textContent = '正在测试连接…';
+            aiSettingsResult.className = 'text-[11px] text-cyan-300 leading-relaxed';
+            try {
+                // 用和真实问答一致的流式通道做测试，结果更有参考价值
+                const reply = await requestChat({
+                    messages: [
+                        { role: 'system', content: '你是连接测试助手。' },
+                        { role: 'user', content: '请只回复两个字：正常' }
+                    ],
+                    stream: true,
+                    timeout: 20000
+                });
+                aiSettingsResult.textContent = '✅ 连接成功（' + aiPreset().name + ' / ' + aiModel() + '）：' + String(reply).replace(/\s+/g, ' ').slice(0, 20);
+                aiSettingsResult.className = 'text-[11px] text-emerald-300 leading-relaxed';
+                return true;
+            } catch (err) {
+                aiSettingsResult.textContent = '⚠️ 暂时连不上：' + String((err && err.message) || err).replace(/^HTTP \d+：?/, '') + '。已保存，回答时会自动改用本地知识库。';
+                aiSettingsResult.className = 'text-[11px] text-amber-300 leading-relaxed';
+                return false;
+            }
+        }
+
+        aiChannel.addEventListener('change', function () {
+            aiConfig.channel = aiChannel.value;
+            aiConfig.model = '';
+            syncSettingsForm();
+        });
+
+        document.getElementById('ai-settings-save').addEventListener('click', async function () {
+            aiConfig = {
+                channel: aiChannel.value,
+                key: aiKeyInput.value.trim(),
+                model: aiModelInput.value.trim(),
+                endpoint: aiEndpointInput.value.trim()
+            };
+            try { localStorage.setItem(AI_CFG_KEY, JSON.stringify(aiConfig)); } catch (e) { /* 隐私模式下忽略 */ }
+            refreshAiStatus();
+            await testAiChannel();
+        });
+
+        document.getElementById('ai-settings-reset').addEventListener('click', function () {
+            aiConfig = { channel: 'auto', key: '', model: '', endpoint: '' };
+            try { localStorage.removeItem(AI_CFG_KEY); } catch (e) { /* 忽略 */ }
+            syncSettingsForm();
+            refreshAiStatus();
+            aiSettingsResult.textContent = '已恢复默认的免费通道。';
+            aiSettingsResult.className = 'text-[11px] text-cyan-300 leading-relaxed';
+        });
+
+        aiSettingsBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const opening = aiSettingsPanel.classList.contains('hidden');
+            aiChatBubble.classList.add('hidden');
+            aiSettingsPanel.classList.toggle('hidden', !opening);
+            if (opening) syncSettingsForm();
+        });
+
+        aiSettingsClose.addEventListener('click', function (e) {
+            e.stopPropagation();
+            aiSettingsPanel.classList.add('hidden');
+        });
+
+
+        /* ===== 数据上交弹窗（学生端 → 教师端） ===== */
+        document.addEventListener('DOMContentLoaded', function () {
+        const shareModal = document.getElementById('share-modal');
+        const shareCodeEl = document.getElementById('share-code');
+        const shareStatusEl = document.getElementById('share-status');
+        const shareSummaryEl = document.getElementById('share-summary');
+
+        function openShareModal() {
+            const code = buildGeoShareCode();
+            shareCodeEl.value = code;
+            shareStatusEl.textContent = '';
+
+            let attempts = 0;
+            let sessions = 0;
+            try {
+                const payload = JSON.parse(geoB64Decode(code.slice(4)));
+                attempts = payload.attempts.length;
+                sessions = payload.sessions.length;
+            } catch (e) { /* 忽略 */ }
+
+            shareSummaryEl.innerHTML = '学生：<strong class="text-white">' + (studentName || '未填写') + '</strong>'
+                + ' · 班级：<strong class="text-white">' + (studentClass || '未分班') + '</strong>'
+                + '<br>已记录 <strong class="text-white">' + sessions + '</strong> 次练习、<strong class="text-white">' + attempts + '</strong> 道作答。'
+                + '数据只在本机，不会自动上传。';
+
+            shareModal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeShareModal() {
+            shareModal.classList.add('hidden');
+        }
+
+        function copyText(text) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                return navigator.clipboard.writeText(text);
+            }
+            return new Promise(function (resolve, reject) {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    const ok = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    ok ? resolve() : reject(new Error('copy failed'));
+                } catch (e) { reject(e); }
+            });
+        }
+
+        if (shareModal) {
+            document.getElementById('share-data-btn').addEventListener('click', openShareModal);
+
+            shareModal.querySelectorAll('[data-close-share], .share-close').forEach(function (el) {
+                el.addEventListener('click', closeShareModal);
+            });
+
+            const submitCloudBtn = document.getElementById('share-submit-cloud');
+            if (submitCloudBtn) {
+                submitCloudBtn.textContent = '提交到教师端';
+                submitCloudBtn.addEventListener('click', async function () {
+                    submitCloudBtn.disabled = true;
+                    const original = submitCloudBtn.textContent;
+                    submitCloudBtn.textContent = '提交中…';
+                    shareStatusEl.textContent = '';
+                    const r = await qfSubmitToCloud();
+                    submitCloudBtn.disabled = false;
+                    submitCloudBtn.textContent = original;
+                    shareStatusEl.textContent = r.msg;
+                    shareStatusEl.style.color = r.ok ? '#67e8f9' : '#fca5a5';
+                });
+            }
+
+            document.getElementById('share-copy').addEventListener('click', function () {
+                const code = shareCodeEl.value;
+                if (!code) return;
+                copyText(code).then(function () {
+                    shareStatusEl.textContent = '已复制。粘贴到微信发给老师即可。';
+                }).catch(function () {
+                    shareCodeEl.focus();
+                    shareCodeEl.select();
+                    shareStatusEl.textContent = '浏览器不允许自动复制，已为你全选，按 Ctrl/Cmd + C 复制。';
+                });
+            });
+
+            document.getElementById('share-download').addEventListener('click', function () {
+                const code = shareCodeEl.value;
+                if (!code) return;
+                let payload;
+                try {
+                    payload = JSON.parse(geoB64Decode(code.slice(4)));
+                } catch (e) {
+                    shareStatusEl.textContent = '数据生成失败，请重试。';
+                    return;
+                }
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const d = new Date();
+                const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '学习数据_' + (studentName || '学生') + '_' + stamp + '.json';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+                shareStatusEl.textContent = '已下载，把文件发给老师或用教师端「导入文件」打开。';
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && !shareModal.classList.contains('hidden')) closeShareModal();
+            });
+        }
+        });
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            createStars();
+            lucide.createIcons();
+
+            // 回填上次填写的班级
+            try {
+                const savedClass = localStorage.getItem(GEO_CLASS_KEY);
+                if (savedClass) document.getElementById('student-class').value = savedClass;
+            } catch (e) { /* 忽略 */ }
+
+            // AI学伴刘老师欢迎语
+            refreshAiStatus();
+            renderBotText(
+                appendAiMessage('', 'bot'),
+                '你好，我是刘老师，这个工作站的 AI 学伴。\n表面积、体积、比例关系这些几何问题可以问我；语文、英语、科学、生活常识，甚至心情不好，也可以问——不用只挑数学题。\n下面几个按钮可以先试试。'
+            );
+            setTimeout(() => {
+                // 学生已经自己点开设置/对话时，不要再抢焦点
+                const settingsOpen = aiSettingsPanel && !aiSettingsPanel.classList.contains('hidden');
+                if (!settingsOpen) openAiPanel();
+            }, 1800);
+
+            // Esc 关闭对话 / 设置
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                if (aiSettingsPanel && !aiSettingsPanel.classList.contains('hidden')) {
+                    aiSettingsPanel.classList.add('hidden');
+                    aiTeacherBtn.focus();
+                    return;
+                }
+                if (!aiChatBubble.classList.contains('hidden')) {
+                    aiChatBubble.classList.add('hidden');
+                    aiTeacherBtn.focus();
+                }
+            });
+        });
+    </script>
+
+    <!-- 提交学习数据给老师 -->
+    <div id="share-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/75" data-close-share></div>
+        <div class="relative w-full max-w-lg glass-morphism rounded-2xl border border-cyan-500/30 p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <div>
+                    <h3 class="text-xl font-bold text-white tech-font">把学习数据交给老师</h3>
+                    <p class="text-sm text-cyan-300 mt-1">包含本次成绩、每道题的对错与用时，老师能看到你的薄弱点。</p>
+                </div>
+                <button type="button" class="share-close p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-500/20" aria-label="关闭">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div id="share-summary" class="text-sm text-cyan-100 bg-cyan-900/20 border border-cyan-500/20 rounded-lg px-3 py-2 mb-4"></div>
+
+            <div class="text-sm text-cyan-100 bg-cyan-900/20 border border-cyan-500/20 rounded-lg px-3 py-2 mb-3">
+                点击下方「提交到教师端」，成绩会自动上传，老师打开教师端就能看到，无需再复制数据码。
+            </div>
+            <div class="flex flex-wrap gap-2 mb-3">
+                <button type="button" id="share-submit-cloud" class="px-4 py-2 btn-primary rounded-lg text-sm font-semibold"> submitting… </button>
+            </div>
+
+            <label class="block text-xs text-cyan-300 mb-1">或复制数据码发给老师（备用方式）</label>
+            <textarea id="share-code" readonly rows="3" class="w-full px-3 py-2 bg-black/40 border border-cyan-500/30 rounded-lg text-[11px] text-cyan-100 font-mono focus:outline-none focus:ring-2 focus:ring-cyan-400"></textarea>
+
+            <div class="flex flex-wrap gap-2 mt-3">
+                <button type="button" id="share-copy" class="px-4 py-2 btn-secondary rounded-lg text-sm font-semibold">复制数据码</button>
+                <button type="button" id="share-download" class="px-4 py-2 btn-secondary rounded-lg text-sm font-semibold">下载数据文件</button>
+            </div>
+            <p id="share-status" class="text-xs text-cyan-300/80 mt-3 min-h-[1rem]"></p>
+        </div>
+    </div>
+</body>
+</html>
