@@ -659,7 +659,7 @@
                     <div class="ai-field">
                         <label for="ai-channel">回答方式</label>
                         <select id="ai-channel">
-                            <option value="auto">自动 · 免密试用（每 45 秒 1 次）</option>
+                            <option value="auto">默认 · 免费大模型通道（免 Key，连续提问）</option>
                             <option value="deepseek">DeepSeek（自备 Key）</option>
                             <option value="glm">智谱 GLM（自备 Key）</option>
                             <option value="moonshot">月之暗面 Kimi（自备 Key）</option>
@@ -681,7 +681,7 @@
                         <input id="ai-model" type="text" autocomplete="off" placeholder="留空使用该通道的默认模型">
                     </div>
                     <p id="ai-settings-hint" class="text-[11px] text-cyan-300/70 leading-relaxed">
-                        免密通道无需配置，能回答各科问题；若偶尔不稳定，可填入自己的 Key 走专属通道，回答更快更稳。
+                        默认免费通道无需配置，能回答各科问题；若偶尔不稳定，可填入自己的 Key 走专属通道，回答更快更稳。
                     </p>
                     <div class="flex gap-2 pt-0.5">
                         <button type="button" id="ai-settings-save" class="flex-1 py-2 btn-primary rounded-lg text-sm font-semibold">保存并测试</button>
@@ -2561,17 +2561,17 @@
 
                 // 公共试用通道冷却中、本地又答不了：直接说明还要等多久，别假装会答
                 if (coolingLeft > 0 && local.weak) {
-                    finish('这个我得联网查一下。公共试用通道每 45 秒只能答 1 次，大约还要等 ' + coolingLeft + ' 秒——等一下再问，或者直接说“再试一次”。\n想随时连续问任何问题，点右上角 ⚙ 填一个自己的模型 Key 就行。');
+                    finish('免费通道这会儿有点忙，大约还要等 ' + coolingLeft + ' 秒——等一下再问，或者直接说“再试一次”。\n想随时连续问任何问题，点右上角 ⚙ 填一个自己的模型 Key 就行。');
                     return;
                 }
 
                 let note;
                 if (!aiReady()) {
                     note = aiConfig.channel === 'auto'
-                        ? '（暂时用本地知识库回答；点右上角 ⚙ 填入自己的模型 Key 就能联网答任何问题）'
+                        ? '（免费通道暂时不可用，先用本地知识库回答；可以稍后再试，或点右上角 ⚙ 填入自己的模型 Key）'
                         : '（还没填 API Key，先用本地知识库回答；点右上角 ⚙ 配置）';
                 } else if (coolingLeft > 0) {
-                    note = '（公共试用通道每 45 秒只能答 1 次，约 ' + coolingLeft + ' 秒后可再用；填自己的 Key 可连续提问）';
+                    note = '（免费通道暂时限流，约 ' + coolingLeft + ' 秒后可再用；填自己的 Key 可连续提问）';
                 } else {
                     note = '（大模型暂时没接通，这句先用本地知识库回答，稍后可以再问一次）';
                 }
@@ -2650,9 +2650,9 @@
         const AI_CFG_KEY = 'geometry_ai_config_v1';
         const AI_PRESETS = {
             auto: {
-                name: '免密通道',
-                endpoint: 'https://text.pollinations.ai/openai',
-                model: 'openai',
+                name: '免费通道',
+                endpoint: 'https://1253665339-951o60qpxu.ap-beijing.tencentscf.com',
+                model: 'deepseek/deepseek-v4.1-flash-1214-free',
                 needKey: false
             },
             deepseek: { name: 'DeepSeek', endpoint: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat', needKey: true },
@@ -2769,7 +2769,7 @@
         async function requestChatOnce(endpoint, opts) {
             const controller = new AbortController();
             const idle = opts.timeout || 25000;
-            const firstByte = opts.firstByteTimeout || 15000;
+            const firstByte = opts.firstByteTimeout || 30000;
             let timedOut = false;
             let timer = null;
 
@@ -3347,7 +3347,7 @@
             aiEndpointRow.classList.toggle('hidden', aiConfig.channel !== 'custom');
             aiModelInput.placeholder = preset.model ? '留空使用默认：' + preset.model : '如 deepseek-chat';
             aiSettingsHint.textContent = aiConfig.channel === 'auto'
-                ? '免密试用通道开箱即用，但每 45 秒只能答 1 次；想随时连续提问，填自己的 Key（DeepSeek 最划算）即可。'
+                ? '默认免费通道开箱即用、无需填 Key；想换成自己的模型，填自己的 Key（DeepSeek 最划算）即可。'
                 : (aiConfig.channel === 'custom'
                     ? '填任意 OpenAI 兼容接口即可（地址填到 /v1 或直接到 /chat/completions 都行）。'
                     : 'Key 只保存在这台设备的浏览器本地，不会上传到别处。');
@@ -3406,7 +3406,7 @@
             try { localStorage.removeItem(AI_CFG_KEY); } catch (e) { /* 忽略 */ }
             syncSettingsForm();
             refreshAiStatus();
-            aiSettingsResult.textContent = '已恢复默认的免密通道。';
+            aiSettingsResult.textContent = '已恢复默认的免费通道。';
             aiSettingsResult.className = 'text-[11px] text-cyan-300 leading-relaxed';
         });
 
