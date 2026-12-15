@@ -3717,7 +3717,14 @@ async function pullFromCloud(silent) {
         const list = Array.isArray(data.submissions) ? data.submissions : [];
         let students = 0, attempts = 0, sessions = 0, okRows = 0, badRows = 0;
         list.forEach((row) => {
-            const code = row['数据码'] || row.data_code || '';
+            // 新版：数据码被切成多段提交，先按段号拼回；兼容旧版单字段
+            let code = row['数据码'] || row.data_code || '';
+            const segCount = parseInt(row['数据码段数'], 10);
+            if (!code && segCount > 0) {
+                let joined = '';
+                for (let i = 0; i < segCount; i++) joined += (row['数据码段' + i] || '');
+                code = joined;
+            }
             if (!code || String(code).indexOf('GEO1') !== 0) { badRows++; return; }
             try {
                 const payload = parseImportText(code);
