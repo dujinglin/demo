@@ -1058,7 +1058,16 @@
                 </div>
 
                 <div class="card">
-                    <h3 class="card-title">导入学生数据</h3>
+                    <h3 class="card-title">从云端拉取（推荐）</h3>
+                    <p class="card-desc">学生在学生端点「提交到教师端」后，数据存到云端。点下方按钮即可全部拉取，自动去重合并。</p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
+                        <button class="btn btn-sm btn-primary" id="cloud-pull-btn">从云端拉取</button>
+                        <span style="font-size:12px;color:var(--dim);">配置好任务 ID 后，打开教师端也会自动拉取一次</span>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3 class="card-title">导入学生数据（备用）</h3>
                     <p class="card-desc">学生端结果页 →「交给老师」→ 复制数据码，粘贴到这里；或直接导入下载的 .json 文件</p>
                     <textarea id="import-code" rows="5" placeholder="粘贴 GEO1… 数据码，或完整的 JSON 内容" style="width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;resize:vertical;"></textarea>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;">
@@ -2057,6 +2066,13 @@ const BANK = [
 /* ================= 工具 ================= */
 const $ = (id) => document.getElementById(id);
 const DB_KEY = 'geo_learning_db_v1';
+
+/* ===== 云端拉取配置（QuickForm） =====
+   与学生端填同一个任务 ID：把下面的 API_ID 换成你的任务 ID。
+   老师打开教师端 →「数据与同步」→ 点「从云端拉取」，即可看到学生提交的数据。 */
+const QF_API_ID = 'cnnc8qludc';
+const QF_API = 'https://quickform.cn/api/' + QF_API_ID;
+const QF_AUTO_PULL = true;   // 打开教师端时自动拉取一次
 const DEMO_KEY = 'geo_demo_sids_v1';
 
 function esc(s) {
@@ -3682,6 +3698,52 @@ function doImport(text, sourceLabel) {
     renderDataPage();
 }
 
+/* ================= 云端拉取（QuickForm） ================= */
+async function pullFromCloud(silent) {
+    const result = $('import-result');
+    const btn = $('cloud-pull-btn');
+    if (!QF_API_ID || QF_API_ID === 'API_ID') {
+        if (!silent && result) {
+            result.textContent = '❌ 尚未配置云端接口（请把 QF_API_ID 换成你的任务 ID）';
+            result.style.color = 'var(--red)';
+        }
+        return { ok: false };
+    }
+    try {
+        if (btn) { btn.disabled = true; btn.textContent = '拉取中…'; }
+        const res = await fetch(QF_API + '/all', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const list = Array.isArray(data.submissions) ? data.submissions : [];
+        let students = 0, attempts = 0, sessions = 0, okRows = 0, badRows = 0;
+        list.forEach((row) => {
+            const code = row['数据码'] || row.data_code || '';
+            if (!code || String(code).indexOf('GEO1') !== 0) { badRows++; return; }
+            try {
+                const payload = parseImportText(code);
+                const r = mergePayload(payload);
+                students += r.addedStudents; attempts += r.addedAttempts; sessions += r.addedSessions;
+                okRows++;
+            } catch (e) { badRows++; }
+        });
+        dataSource = '云端同步';
+        renderAll();
+        renderDataPage();
+        const msg = '✅ 云端拉取完成：' + list.length + ' 份提交（有效 ' + okRows + '，忽略 ' + badRows +
+                    '），新增 ' + students + ' 名学生、' + attempts + ' 条作答、' + sessions + ' 次练习';
+        if (result) { result.textContent = msg; result.style.color = 'var(--green)'; }
+        return { ok: true, students, attempts, sessions };
+    } catch (e) {
+        if (!silent && result) {
+            result.textContent = '❌ 拉取失败：' + (e && e.message ? e.message : e);
+            result.style.color = 'var(--red)';
+        }
+        return { ok: false };
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '从云端拉取'; }
+    }
+}
+
 /* ================= 报告导出 ================= */
 function buildReportText() {
     const st = computeStats();
@@ -3903,6 +3965,9 @@ function bindEvents() {
         renderDataPage();
     });
 
+    const cloudBtn = $('cloud-pull-btn');
+    if (cloudBtn) cloudBtn.addEventListener('click', () => pullFromCloud(false));
+
     $('import-code-btn').addEventListener('click', () => {
         const text = $('import-code').value;
         if (!text.trim()) {
@@ -3950,6 +4015,11 @@ function bindEvents() {
         switchView('data');
         setTimeout(() => $('import-code').focus(), 300);
     });
+
+    // 打开教师端时自动从云端拉取一次（静默，失败不打扰）
+    if (typeof QF_AUTO_PULL !== 'undefined' && QF_AUTO_PULL) {
+        setTimeout(() => pullFromCloud(true), 400);
+    }
 }
 
 /* 组卷页面：知识点勾选 */
