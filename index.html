@@ -745,7 +745,7 @@
                     开启探索之旅
                 </button>
                 <p class="mt-5 text-center text-xs text-cyan-300/60">
-                    老师？<a href="teacher/index.html" class="text-cyan-300 underline underline-offset-2 hover:text-white transition-colors">打开教师端 · 查看班级学习数据</a>
+                    老师？<a href="index_教师.html" class="text-cyan-300 underline underline-offset-2 hover:text-white transition-colors">打开教师端 · 查看班级学习数据</a>
                 </p>
             </div>
         </div>
@@ -1583,15 +1583,20 @@
                 const payload = JSON.parse(geoB64Decode(code.slice(4)));
                 const students = Object.keys(payload.students).map(k => payload.students[k]);
                 const stu = students[0] || {};
+                // QuickForm 单字段值上限约 500 字符，长数据码必须切片提交
+                const SEG = 400;
+                const parts = [];
+                for (let i = 0; i < code.length; i += SEG) parts.push(code.slice(i, i + SEG));
                 const body = {
                     姓名: stu.name || studentName || '匿名',
                     班级: stu.className || studentClass || '未分班',
                     学生ID: stu.id || '',
                     练习次数: payload.sessions.length,
                     作答数: payload.attempts.length,
-                    数据码: code,
+                    数据码段数: parts.length,
                     提交时间: geoNow()
                 };
+                for (let i = 0; i < parts.length; i++) body['数据码段' + i] = parts[i];
                 const res = await fetch(QF_API, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
